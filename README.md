@@ -9,7 +9,13 @@ ArchiveX is a native SwiftUI iPhone app. Imported files are copied into the app'
 - System, Light and Dark appearance choices; compact layout; accent presets; custom RGB sliders; haptics and analysis-detail preferences.
 - File import through the iOS Files document picker, including folders where the provider supports folder selection.
 - Signature-aware identification for common archive, package, disk-image and Xbox XDVDFS/XISO headers. A filename extension alone is never described as proof that a file is valid.
-- Local extraction through ZIPFoundation, LibArchive, the dedicated Xbox XDVDFS reader and the native ZAR reader.
+- Local extraction through ZIPFoundation, LibArchive, the dedicated Xbox XDVDFS reader, the native ZAR reader, a native TAR reader/writer, and native stream codecs (gzip, XZ, Zstandard, LZ4 frame, Brotli).
+- ZIP-family containers extract like ZIP: APK, IPA, JAR/WAR/EAR, EPUB, CBZ, ODT/DOCX/XLSX/PPTX, VSIX, NuGet, wheel, XPI, KMZ, XPS and more. CRX2/CRX3 browser-extension headers are parsed and the embedded ZIP payload extracts (signatures are not verified).
+- Password-protected ZIP extraction with the Extract-tab password field: traditional ZipCrypto and WinZip AES-128/192/256 (AE-1/AE-2). Encrypted 7z/RAR archives are detected and reported; their password engines are not integrated.
+- Debian `.deb` packages unpack the outer ar container and recursively extract nested `control.tar.*`/`data.tar.*` members.
+- Header inspection for WIM, SquashFS, DMG, VHDX, QCOW2, VMDK, CHD, NSP (PFS0 listing), XCI (HEAD + root HFS0 listing) and PlayStation PKG. Inspection never decrypts protected content and ArchiveX provides no keys.
+- Split RAR sets are detected with guidance to start from part 1 with all parts present.
+- Progress reporting with a Cancel button for extraction and creation.
 - 7-Zip extraction and read-only RAR4/RAR5 extraction through the bundled LibArchive artifact. Encrypted, damaged, multi-volume and unsupported variants may fail.
 - Xbox/Xbox 360 ISO/XISO extraction with recursive directory preservation, batch selections, ZIP-wrapped disc images, progress reporting and optional `$SystemUpdate` skipping.
 - Xbox disc inspection for partition/layout, file and directory listing, and `default.xex` Title ID, Media ID and version fields.
@@ -22,11 +28,11 @@ ArchiveX is a native SwiftUI iPhone app. Imported files are copied into the app'
 
 ## Actual processing support in this build
 
-**Extraction engines integrated:** ZIP, 7-Zip, TAR, CAB, CPIO, ISO9660, Xbox/Xbox 360 XDVDFS/XISO, LHA/LZH, read-only RAR4/RAR5, RPM container reading, Debian `.deb` outer AR container, JAR (ZIP-based), TAR+gzip (`.tgz`) and ZAR. The archive engine may reject encrypted, damaged, unusual or unsupported variants. `.deb`, `.rpm`, `.iso` and `.rar` are conditional because their real-world variants or nested payloads have additional constraints.
+**Extraction engines integrated:** ZIP and the ZIP-family containers above (including password ZIP), 7-Zip, TAR and TAR+gz/xz/zst/lz4/br, standalone gz/xz/zst/lz4/br streams, CAB, CPIO, ISO9660, Xbox/Xbox 360 XDVDFS/XISO, LHA/LZH, read-only RAR4/RAR5, RPM container reading, Debian `.deb` with nested tar members, CRX payloads and ZAR. The archive engine may reject encrypted (non-ZIP), damaged, unusual or unsupported variants. `.deb`, `.rpm`, `.iso`, `.crx` and `.rar` are conditional because their real-world variants or nested payloads have additional constraints.
 
-**Creation engines integrated:** ZIP and ZAR. ZAR uses independently compressed 64 KiB Zstandard blocks and a SHA-256-protected footer. Other requested creation formats remain visible but are not offered as working buttons. RAR creation is unavailable in this build.
+**Creation engines integrated:** ZIP (streaming, no temp staging), TAR, TAR.GZ, TAR.XZ, TAR.ZST, TAR.LZ4, TAR.BR, single-file GZ/XZ/ZST/LZ4/BR streams and ZAR (64 KiB Zstandard blocks, SHA-256 footer). 7z/RAR/CAB/CPIO/WIM/SquashFS creation is not integrated; RAR creation is unavailable.
 
-**Not integrated:** standalone gzip/bzip2/xz/zstd/lz4/Brotli streams, WIM, SquashFS, DMG, VHDX, QCOW2, VMDK, ARJ, UUEncode, UNIX compress, CRX-aware parsing, CHD, PlayStation PKG/SELF/SPRX processing, Xbox GOD/XVD/XVC processing, and Nintendo NSP/XCI processing. Standalone XEX files are inspect-only; only the `default.xex` execution-ID fields inside a supported Xbox disc are read. STFS parsing is intentionally excluded. ArchiveX does not provide keys or decrypt protected content.
+**Inspect-only:** WIM, SquashFS, DMG, VHDX, QCOW2, VMDK, CHD, PlayStation PKG/SELF/SPRX, Nintendo NSP/XCI partition listings and standalone XEX. **Not integrated:** bzip2 streams and TAR+bzip2, ARJ, UUEncode, UNIX compress, Xbox GOD/XVD/XVC processing, encrypted 7z/RAR extraction and 7z creation. STFS parsing is intentionally excluded. ArchiveX does not provide keys or decrypt protected content.
 
 See [`Documentation/FORMAT_SUPPORT.md`](Documentation/FORMAT_SUPPORT.md) for the full requested format list and operation-by-operation status. See [`Documentation/BUILD_VALIDATION.md`](Documentation/BUILD_VALIDATION.md) for what has and has not been tested.
 
@@ -36,16 +42,16 @@ ArchiveX runs entirely on the iPhone. It has no networking code, account, login,
 
 Enforcement: `scripts/offline_audit.sh` runs in CI (source scan, icon check, no App Transport Security exceptions, privacy manifest and bundled-library check), and unit tests check the privacy manifest. Acceptance test: install the IPA, enable Airplane Mode, then run each advertised operation (analyze, extract supported formats, create ZIP, recent activity, settings).
 
-Password-protected archives are currently detected and rejected rather than decrypted, because the integrated engines do not expose password input.
+Password-protected ZIP archives (ZipCrypto and WinZip AES) extract with the password entered in the Extract tab. Password-protected 7z/RAR archives are detected and reported because those engines do not expose password input.
 
 ## Important implementation boundaries
 
-- LibArchive's Swift wrapper exposes archive listing and extraction, not archive writing, password entry, or extraction progress callbacks. ZIPFoundation remains the ZIP writer.
+- LibArchive's Swift wrapper exposes archive listing and extraction, not archive writing, password entry, or extraction progress callbacks; those formats report indeterminate progress. ZIPFoundation remains the ZIP writer, with progress/cancellation.
 - The bundled LibArchive artifact enables a defined set of archive formats and filters. Do not infer support for disabled filters from the upstream libarchive project as a whole.
 - RAR reading is limited to supported RAR variants and is not RAR creation.
 - ISO support is ISO9660, not a promise to read every UDF/hybrid disc image.
-- `.deb` extraction unpacks the outer AR container; its nested control/data archives may need another supported engine.
-- ZIP creation currently stages selected items in app temporary storage before writing the archive. Large selections therefore need additional free space.
+- `.deb` extraction unpacks the outer AR container and recursively extracts nested control/data tar members whose codec is supported; a `.tar.bz2` member stays packed because bzip2 is not integrated.
+- ZIP creation streams entries directly from their source locations; no temp staging copy is made. Password ZIP extraction decrypts one entry in memory at a time (256 MiB per-entry cap).
 - No cloud upload, server-side processing, or remote file conversion service is included.
 
 ## Build with GitHub Actions
@@ -55,9 +61,9 @@ Password-protected archives are currently detected and rejected rather than decr
 3. In GitHub, place the workflow at the exact repository path `.github/workflows/build.yml`.
    - The source ZIP stores it as `github/workflows/build.yml` so the folder is visible in iPhone Files. Rename/move that folder to `.github/workflows/` inside the repository.
 4. Open **Actions** and run **ArchiveX iOS Build**, or push to `main`/`master`.
-5. Download the `ArchiveX-unsigned-IPA` artifact.
+5. Download `ArchiveX-unsigned.ipa` from the repository's **Releases** page (the workflow publishes it there), or the `ArchiveX-unsigned-IPA` run artifact.
 
-The workflow runs tests, builds the iOS app and packages an unsigned IPA. It does not configure app signing. This source package has not yet completed that hosted workflow; an iOS build and device test are still required.
+The workflow runs tests, builds the iOS app, packages an unsigned IPA, uploads it as a run artifact and publishes it to GitHub Releases. It does not configure app signing. A physical-device test is still required before calling the engines release-tested.
 
 ## Project requirements
 

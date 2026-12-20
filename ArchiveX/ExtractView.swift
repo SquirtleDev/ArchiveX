@@ -4,6 +4,7 @@ struct ExtractView: View {
     @EnvironmentObject private var library: FileLibrary
     @EnvironmentObject private var preferences: AppPreferences
     @State private var showImporter = false
+    @State private var password = ""
 
     var body: some View {
         NavigationStack {
@@ -12,6 +13,15 @@ struct ExtractView: View {
                     Text("Extract").font(.largeTitle.bold())
                     Text("Choose an archive. ArchiveX will inspect it and show which actions are actually available.")
                         .foregroundStyle(.secondary)
+                    OperationProgressView()
+                    VStack(alignment: .leading, spacing: 6) {
+                        SecureField("Archive password (if encrypted)", text: $password)
+                            .textFieldStyle(.roundedBorder)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                        Text("Used only for password-protected ZIP entries (ZipCrypto and WinZip AES). Leave empty for unencrypted archives.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     Button { showImporter = true } label: {
                         Label("Choose archive", systemImage: "folder.badge.plus")
                             .frame(maxWidth: .infinity).padding()
@@ -24,7 +34,7 @@ struct ExtractView: View {
                     } else {
                         ForEach(library.analyzedFiles) { file in
                             AnalyzedFileCard(file: file) {
-                                library.extract(file, hapticsEnabled: preferences.hapticsEnabled)
+                                library.extract(file, password: password, hapticsEnabled: preferences.hapticsEnabled)
                             }
                         }
                     }

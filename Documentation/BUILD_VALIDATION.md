@@ -16,6 +16,13 @@
 
 The standalone ZAR smoke harness used the system Zstandard library and OpenSSL-backed compatibility shims for CryptoKit/CommonCrypto because this environment is Linux. These tests exercise the source algorithms, but do not substitute for testing Apple's CryptoKit/CommonCrypto or the iOS Zstandard XCFramework on an Apple toolchain. Synthetic XISO fixtures validate parser behavior but do not establish compatibility with every retail or unusual Xbox disc dump.
 
+## Expanded-format checks
+
+- TAR writer header layout (including GNU longname entries) was mirrored in a Python harness and read back successfully with Python `tarfile`.
+- The ZipCrypto test fixture was generated with Info-ZIP (`zip -P`) and its decryption algorithm verified in a Python mirror, including the data-descriptor check-byte rule.
+- The WinZip AES-256 AE-2 test fixture was constructed independently (PBKDF2-HMAC-SHA1, AES-CTR little-endian counter, HMAC-SHA1 authentication) and verified by parsing/decrypting it back outside the app code.
+- New XCTest coverage: TAR/TGZ/TXZ/TZST/TLZ4/TBR round trips, standalone GZ/XZ/ZST/LZ4/BR round trips, ZIP-family (APK/IPA/DOCX/EPUB) and CRX extraction, password ZIP fixtures (correct, missing and wrong password), nested `.deb` extraction, NSP/QCOW2 inspectors, split-RAR detection and TAR unsafe-path rejection. These run in the GitHub Actions workflow on the Apple toolchain.
+
 ## Checks still required
 
 This workspace is running Linux and does not have Xcode, the iOS SDK, XcodeGen, or an iOS Simulator. Therefore an iOS app compile, Swift Package Manager resolution against Apple-platform binary artifacts, simulator test run, and physical-iPhone runtime test could not be executed here. The LibArchive package's published configuration documents 7-Zip and read-only RAR4/RAR5 readers, but no real `.7z` or `.rar` sample archives were available for runtime extraction tests in this workspace. The ZAR output was not opened in Xenia Canary, and no real retail XISO dump was available for compatibility testing.

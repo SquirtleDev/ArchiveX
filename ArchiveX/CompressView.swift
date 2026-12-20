@@ -5,7 +5,7 @@ struct CompressView: View {
     @EnvironmentObject private var preferences: AppPreferences
     @State private var showImporter = false
     @State private var archiveName = "ArchiveX-Archive"
-    @State private var selectedFormat = "ZIP"
+    @State private var selectedFormat: CreationFormat = .zip
 
     var body: some View {
         NavigationStack {
@@ -24,20 +24,25 @@ struct CompressView: View {
                     TextField("Archive name", text: $archiveName)
                         .textInputAutocapitalization(.never)
                     Picker("Format", selection: $selectedFormat) {
-                        Text("ZIP").tag("ZIP")
+                        ForEach(CreationFormat.allCases) { format in
+                            Text(format.rawValue).tag(format)
+                        }
                     }
-                    Text("ZIP is the only archive creation format enabled in this build. Other formats remain visible in the Format library with their actual status.")
+                    Text(selectedFormat.isSingleStream
+                         ? "\(selectedFormat.rawValue) compresses a single file. For folders or multiple items use a TAR variant."
+                         : "Creates a .\(selectedFormat.fileExtension) archive locally on your iPhone.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
                 Section {
+                    OperationProgressView()
                     Button {
-                        library.compress(library.selectedFiles, name: archiveName, hapticsEnabled: preferences.hapticsEnabled)
+                        library.compress(library.selectedFiles, name: archiveName, format: selectedFormat, hapticsEnabled: preferences.hapticsEnabled)
                     } label: {
-                        Label("Create ZIP archive", systemImage: "doc.zipper")
+                        Label("Create \(selectedFormat.rawValue) archive", systemImage: "doc.zipper")
                             .frame(maxWidth: .infinity)
                     }
-                    .disabled(library.selectedFiles.isEmpty || archiveName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(library.selectedFiles.isEmpty || library.isBusy || archiveName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
             .navigationTitle("Compress")

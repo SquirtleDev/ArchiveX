@@ -3,12 +3,21 @@ import Foundation
 struct FileAnalyzer {
     static func analyze(_ url: URL) -> AnalyzedFile {
         let filename = url.lastPathComponent.lowercased()
-        let ext = (filename.hasSuffix(".tar.gz") || filename.hasSuffix(".tgz")) ? ".tgz" :
-            (url.pathExtension.lowercased() == "xiso" ? ".iso" : "." + url.pathExtension.lowercased())
+        let compounds = [".tar.gz", ".tar.xz", ".tar.zst", ".tar.lz4", ".tar.br", ".tar.bz2"]
+        let compound = compounds.first { filename.hasSuffix($0) }
+        let ext = compound ?? (filename.hasSuffix(".tgz") ? ".tgz" :
+            (url.pathExtension.lowercased() == "xiso" ? ".iso" : "." + url.pathExtension.lowercased()))
         let extensionCapability = FormatCatalog.capability(for: ext)
         let zarRecognized = ext == ".zar" && ZarArchiveReader.recognizes(url)
         let headerFormat = zarRecognized ? ".zar" : identifyHeader(url)
-        let compatibleContainerSignature = (ext == ".jar" && headerFormat == ".zip") || (ext == ".tgz" && headerFormat == ".gz")
+        let zipFamily = ArchiveService.zipFamilyExtensions.contains(String(ext.dropFirst()))
+        let tarStream: [String: String] = [".tgz": ".gz", ".tar.gz": ".gz", ".tar.xz": ".xz",
+                                           ".tar.zst": ".zst", ".tar.lz4": ".lz4"]
+        let compatibleContainerSignature = (zipFamily && headerFormat == ".zip")
+            || tarStream[ext] == headerFormat
+            || (ext == ".cb7" && (headerFormat == ".7z" || headerFormat == ".zip"))
+            || (ext == ".cbt" && headerFormat == ".tar")
+            || (ext == ".crx" && headerFormat == ".crx")
         let detected = (compatibleContainerSignature ? ext : headerFormat) ?? ext
         let zarCapability = FormatCapability(ext: ".zar", extraction: .available, compression: .available,
                                               notes: "ZAR archives are integrity-checked and extracted locally using the bundled Zstandard engine.")
@@ -28,6 +37,10 @@ struct FileAnalyzer {
         }
         if ext == ".cue" {
             notes.append(contentsOf: cueCompanionNotes(for: url))
+        }
+        notes.append(contentsOf: ContainerInspector.inspect(url))
+        if let splitNote = ContainerInspector.splitRarNote(for: url) {
+            notes.append(splitNote)
         }
         if let values = fileSizeDescription(url) {
             notes.append("File size: \(values)")
@@ -86,6 +99,10 @@ struct FileAnalyzer {
         if head.starts(with: Array("KDMV".utf8)) { return ".vmdk" }
         if head.starts(with: Array("XVDP".utf8)) { return ".xvd" }
         if head.starts(with: Array("MComprHD".utf8)) { return ".chd" }
+        if head.starts(with: Array("Cr24".utf8)) { return ".crx" }
+        if head.starts(with: [0x04, 0x22, 0x4D, 0x18]) { return ".lz4" }
+        if head.starts(with: Array("PFS0".utf8)) { return ".nsp" }
+        if head.starts(with: [0x7F, 0x43, 0x4E, 0x54]) || head.starts(with: [0x7F, 0x50, 0x4B, 0x47]) { return ".pkg" }
         if head.starts(with: Array("XEX2".utf8)) { return ".xex" }
         if head.starts(with: [0x21, 0x3C, 0x61, 0x72, 0x63, 0x68, 0x3E, 0x0A]) { return ".deb" }
         if head.starts(with: [0xED, 0xAB, 0xEE, 0xDB]) { return ".rpm" }

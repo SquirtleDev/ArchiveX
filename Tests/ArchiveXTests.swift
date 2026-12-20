@@ -11,23 +11,27 @@ final class ArchiveXTests: XCTestCase {
             ".z", ".crx", ".tgz", ".tbz2", ".rar", ".bin", ".cue", ".chd", ".pkg",
             ".self", ".sprx", ".xex", ".god", ".nsp", ".xci", ".xvd", ".xvc", ".zar"
         ]
-        XCTAssertEqual(Set(FormatCatalog.all.map(\.ext)), required)
+        XCTAssertTrue(required.isSubset(of: Set(FormatCatalog.all.map(\.ext))))
     }
 
-    func testZIPAndZARCreationAreAdvertisedAsAvailable() {
+    func testCreationFormatsAdvertisedAsAvailable() {
         let available = Set(FormatCatalog.all.filter { $0.compression == .available }.map(\.ext))
-        XCTAssertEqual(available, Set([".zip", ".zar"]))
+        for ext in [".zip", ".zar", ".tar", ".tgz", ".tar.gz", ".tar.xz", ".tar.zst",
+                    ".tar.lz4", ".tar.br", ".gz", ".xz", ".zst", ".lz4", ".br"] {
+            XCTAssertTrue(available.contains(ext), "\(ext) creation should be available")
+        }
         XCTAssertEqual(FormatCatalog.capability(for: ".rar")?.compression, .unavailable)
+        XCTAssertEqual(FormatCatalog.capability(for: ".bz2")?.extraction, .planned)
     }
 
     func testIntegratedExtractionFormatsAreNotMarkedPlanned() {
-        for ext in [".zip", ".7z", ".rar", ".tar", ".cab", ".cpio", ".lha", ".lzh", ".jar", ".tgz", ".zar"] {
+        for ext in [".zip", ".7z", ".rar", ".tar", ".cab", ".cpio", ".lha", ".lzh", ".jar", ".tgz", ".zar", ".gz", ".xz", ".zst", ".lz4", ".br", ".apk", ".ipa", ".docx", ".epub"] {
             XCTAssertNotEqual(FormatCatalog.capability(for: ext)?.extraction, .planned, "\(ext) should reflect the integrated reader")
         }
     }
 
     func testProtectedConsoleFormatsAreNotAdvertisedAsAvailable() {
-        for ext in [".nsp", ".xci", ".xvd", ".xvc", ".pkg"] {
+        for ext in [".nsp", ".xci", ".xvd", ".xvc", ".pkg", ".wim", ".squashfs", ".dmg", ".vhdx", ".qcow2", ".vmdk", ".chd"] {
             XCTAssertNotEqual(FormatCatalog.capability(for: ext)?.extraction, .available)
         }
     }
@@ -259,6 +263,210 @@ final class ArchiveXTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: destination.appendingPathComponent("payload/nested/large.bin")), large)
         XCTAssertTrue(try Data(contentsOf: destination.appendingPathComponent("payload/nested/empty.txt")).isEmpty)
         XCTAssertEqual(try String(contentsOf: destination.appendingPathComponent("payload/.hidden"), encoding: .utf8), "hidden")
+    }
+
+
+    // MARK: - Expanded format support
+
+    private func makeSampleTree(in root: URL) throws -> URL {
+        let input = root.appendingPathComponent("input", isDirectory: true)
+        let nested = input.appendingPathComponent("nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        try Data("ArchiveX expanded test".utf8).write(to: input.appendingPathComponent("hello.txt"))
+        try Data(repeating: 0x42, count: 300_000).write(to: nested.appendingPathComponent("large.bin"))
+        return input
+    }
+
+    func testTarFamilyCreateAndExtractRoundTrips() throws {
+        let manager = FileManager.default
+        for format in [CreationFormat.tar, .tgz, .txz, .tzst, .tlz4, .tbr] {
+            let root = manager.temporaryDirectory.appendingPathComponent("ArchiveX-tar-\(format.rawValue)-\(UUID().uuidString)", isDirectory: true)
+            defer { try? manager.removeItem(at: root) }
+            try manager.createDirectory(at: root, withIntermediateDirectories: true)
+            let input = try makeSampleTree(in: root)
+            let service = ArchiveService()
+            let archive = try service.create(from: [input], format: format, named: "sample", in: root)
+            XCTAssertTrue(archive.lastPathComponent.hasSuffix("." + format.fileExtension), archive.lastPathComponent)
+            let output = root.appendingPathComponent("output", isDirectory: true)
+            try service.extract(from: archive, to: output)
+            XCTAssertEqual(try String(contentsOf: output.appendingPathComponent("input/hello.txt"), encoding: .utf8),
+                           "ArchiveX expanded test", format.rawValue)
+            XCTAssertEqual(try Data(contentsOf: output.appendingPathComponent("input/nested/large.bin")).count,
+                           300_000, format.rawValue)
+        }
+    }
+
+    func testStandaloneStreamRoundTrips() throws {
+        let manager = FileManager.default
+        for format in [CreationFormat.gz, .xz, .zst, .lz4, .br] {
+            let root = manager.temporaryDirectory.appendingPathComponent("ArchiveX-stream-\(format.rawValue)-\(UUID().uuidString)", isDirectory: true)
+            defer { try? manager.removeItem(at: root) }
+            try manager.createDirectory(at: root, withIntermediateDirectories: true)
+            let source = root.appendingPathComponent("payload.txt")
+            let content = Data(String(repeating: "stream me ", count: 20_000).utf8)
+            try content.write(to: source)
+            let service = ArchiveService()
+            let archive = try service.create(from: [source], format: format, named: "payload.txt", in: root)
+            let output = root.appendingPathComponent("output", isDirectory: true)
+            try service.extract(from: archive, to: output)
+            XCTAssertEqual(try Data(contentsOf: output.appendingPathComponent("payload.txt")), content, format.rawValue)
+        }
+    }
+
+    func testZipFamilyAndCRXExtraction() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent("ArchiveX-zipfamily-\(UUID().uuidString)", isDirectory: true)
+        defer { try? manager.removeItem(at: root) }
+        try manager.createDirectory(at: root, withIntermediateDirectories: true)
+        let input = try makeSampleTree(in: root)
+        let service = ArchiveService()
+        let zip = try service.createZIP(from: [input.appendingPathComponent("hello.txt")], named: "app", in: root)
+        for ext in ["apk", "ipa", "docx", "epub"] {
+            let renamed = root.appendingPathComponent("sample.\(ext)")
+            try manager.copyItem(at: zip, to: renamed)
+            let output = root.appendingPathComponent("out-\(ext)", isDirectory: true)
+            try service.extract(from: renamed, to: output)
+            XCTAssertEqual(try String(contentsOf: output.appendingPathComponent("hello.txt"), encoding: .utf8),
+                           "ArchiveX expanded test", ext)
+            XCTAssertEqual(FileAnalyzer.analyze(renamed).extraction, .available, ext)
+        }
+        // CRX3: "Cr24", version 3, header length, dummy protobuf header, ZIP payload.
+        var crx = Data("Cr24".utf8)
+        crx.append(contentsOf: [3, 0, 0, 0, 4, 0, 0, 0])
+        crx.append(Data(repeating: 0xAA, count: 4))
+        crx.append(try Data(contentsOf: zip))
+        let crxURL = root.appendingPathComponent("extension.crx")
+        try crx.write(to: crxURL)
+        let crxOutput = root.appendingPathComponent("out-crx", isDirectory: true)
+        try service.extract(from: crxURL, to: crxOutput)
+        XCTAssertEqual(try String(contentsOf: crxOutput.appendingPathComponent("hello.txt"), encoding: .utf8),
+                       "ArchiveX expanded test")
+    }
+
+    func testPasswordZipCryptoAndAESFixtures() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent("ArchiveX-password-\(UUID().uuidString)", isDirectory: true)
+        defer { try? manager.removeItem(at: root) }
+        try manager.createDirectory(at: root, withIntermediateDirectories: true)
+        let service = ArchiveService()
+
+        // Traditional ZipCrypto fixture (password "hunter2"), generated with Info-ZIP.
+        let zipCrypto = try XCTUnwrap(Data(base64Encoded:
+            "UEsDBAoACQAAAH0RlF33dL7iJAAAABgAAAAKABwAc2VjcmV0LnR4dFVUCQADbTkna205J2t1eAsAAQQAAAAABAAAAADCYkDXgMrnvHb4efNQcUgnURbnpb04AhMJhz/njo/9PstlNjpQSwcI93S+4iQAAAAYAAAAUEsBAh4DCgAJAAAAfRGUXfd0vuIkAAAAGAAAAAoAGAAAAAAAAQAAALCBAAAAAHNlY3JldC50eHRVVAUAA205J2t1eAsAAQQAAAAABAAAAABQSwUGAAAAAAEAAQBQAAAAeAAAAAAA"))
+        let cryptoURL = root.appendingPathComponent("crypto.zip")
+        try zipCrypto.write(to: cryptoURL)
+        XCTAssertThrowsError(try service.extract(from: cryptoURL,
+                                                 to: root.appendingPathComponent("no-password", isDirectory: true)))
+        let cryptoOutput = root.appendingPathComponent("crypto-out", isDirectory: true)
+        try service.extract(from: cryptoURL, to: cryptoOutput, password: "hunter2")
+        XCTAssertEqual(try String(contentsOf: cryptoOutput.appendingPathComponent("secret.txt"), encoding: .utf8),
+                       "zipcrypto secret payload")
+        XCTAssertThrowsError(try service.extract(from: cryptoURL,
+                                                 to: root.appendingPathComponent("wrong", isDirectory: true),
+                                                 password: "wrong-password"))
+
+        // WinZip AES-256 AE-2 fixture (password "hunter2").
+        let aes = try XCTUnwrap(Data(base64Encoded:
+            "UEsDBDMAAQBjAAAAAAAAAAAANwAAABkAAAAHAAsAYWVzLnR4dAGZBwACAEFFAwgAAAECAwQFBgcICQoLDA0OD8/PIthO5kkZmy5O3pwxsisVqADwYTBE3taBIdC2AZnaF/d0oXNXPFBLAQIzADMAAQBjAAAAAAAAAAAANwAAABkAAAAHAAsAAAAAAAAAAAAAAAAAAABhZXMudHh0AZkHAAIAQUUDCABQSwUGAAAAAAEAAQBAAAAAZwAAAAAA"))
+        let aesURL = root.appendingPathComponent("aes.zip")
+        try aes.write(to: aesURL)
+        let aesOutput = root.appendingPathComponent("aes-out", isDirectory: true)
+        try service.extract(from: aesURL, to: aesOutput, password: "hunter2")
+        XCTAssertEqual(try String(contentsOf: aesOutput.appendingPathComponent("aes.txt"), encoding: .utf8),
+                       "winzip aes secret payload")
+    }
+
+    func testNestedDebExtraction() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent("ArchiveX-deb-\(UUID().uuidString)", isDirectory: true)
+        defer { try? manager.removeItem(at: root) }
+        try manager.createDirectory(at: root, withIntermediateDirectories: true)
+        let service = ArchiveService()
+
+        // Build data.tar.gz with the native TAR+gzip writer.
+        let payloadRoot = root.appendingPathComponent("payload", isDirectory: true)
+        try manager.createDirectory(at: payloadRoot, withIntermediateDirectories: true)
+        try Data("deb payload".utf8).write(to: payloadRoot.appendingPathComponent("app.txt"))
+        let dataTar = try service.create(from: [payloadRoot.appendingPathComponent("app.txt")],
+                                         format: .tgz, named: "data.tar", in: root)
+        XCTAssertEqual(dataTar.lastPathComponent, "data.tar.gz")
+
+        // Wrap it in an ar container like a real .deb.
+        func arMember(name: String, data: Data) -> Data {
+            var header = name.padding(toLength: 16, withPad: " ", startingAt: 0)
+            header += "0".padding(toLength: 12, withPad: " ", startingAt: 0)
+            header += "0".padding(toLength: 6, withPad: " ", startingAt: 0)
+            header += "0".padding(toLength: 6, withPad: " ", startingAt: 0)
+            header += "100644".padding(toLength: 8, withPad: " ", startingAt: 0)
+            header += String(data.count).padding(toLength: 10, withPad: " ", startingAt: 0)
+            header += "`\n"
+            var member = Data(header.utf8)
+            member.append(data)
+            if data.count % 2 == 1 { member.append(0x0A) }
+            return member
+        }
+        var deb = Data("!<arch>\n".utf8)
+        deb.append(arMember(name: "debian-binary", data: Data("2.0\n".utf8)))
+        deb.append(arMember(name: "data.tar.gz", data: try Data(contentsOf: dataTar)))
+        let debURL = root.appendingPathComponent("sample.deb")
+        try deb.write(to: debURL)
+
+        let output = root.appendingPathComponent("deb-out", isDirectory: true)
+        try service.extract(from: debURL, to: output)
+        XCTAssertEqual(try String(contentsOf: output.appendingPathComponent("data/app.txt"), encoding: .utf8),
+                       "deb payload")
+    }
+
+    func testContainerInspectorsAndSplitRarNote() throws {
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent("ArchiveX-inspect-\(UUID().uuidString)", isDirectory: true)
+        defer { try? manager.removeItem(at: root) }
+        try manager.createDirectory(at: root, withIntermediateDirectories: true)
+
+        // Minimal NSP/PFS0 with one entry.
+        var nsp = Data("PFS0".utf8)
+        func appendLE32(_ value: UInt32, to data: inout Data) {
+            data.append(contentsOf: [UInt8(value & 0xFF), UInt8((value >> 8) & 0xFF),
+                                     UInt8((value >> 16) & 0xFF), UInt8((value >> 24) & 0xFF)])
+        }
+        func appendLE64(_ value: UInt64, to data: inout Data) {
+            for index in 0..<8 { data.append(UInt8((value >> UInt64(index * 8)) & 0xFF)) }
+        }
+        appendLE32(1, to: &nsp)
+        appendLE32(9, to: &nsp)   // string table: "game.nca\0"
+        appendLE32(0, to: &nsp)
+        appendLE64(0, to: &nsp)   // offset
+        appendLE64(1234, to: &nsp) // size
+        appendLE32(0, to: &nsp)   // name offset
+        appendLE32(0, to: &nsp)
+        nsp.append(Data("game.nca\0".utf8))
+        let nspURL = root.appendingPathComponent("game.nsp")
+        try nsp.write(to: nspURL)
+        let nspNotes = ContainerInspector.inspect(nspURL)
+        XCTAssertTrue(nspNotes.contains { $0.contains("game.nca") })
+        XCTAssertEqual(FileAnalyzer.analyze(nspURL).extraction, .inspectOnly)
+
+        // QCOW2 header.
+        var qcow = Data([0x51, 0x46, 0x49, 0xFB])
+        qcow.append(Data(repeating: 0, count: 100))
+        qcow[7] = 3  // version 3 big-endian
+        let qcowURL = root.appendingPathComponent("disk.qcow2")
+        try qcow.write(to: qcowURL)
+        XCTAssertTrue(ContainerInspector.inspect(qcowURL).contains { $0.contains("QCOW2 version 3") })
+
+        XCTAssertNotNil(ContainerInspector.splitRarNote(
+            for: root.appendingPathComponent("movie.part2.rar")))
+        XCTAssertNotNil(ContainerInspector.splitRarNote(
+            for: root.appendingPathComponent("movie.r00")))
+        XCTAssertNil(ContainerInspector.splitRarNote(
+            for: root.appendingPathComponent("movie.rar")))
+    }
+
+    func testTarRejectsUnsafePaths() throws {
+        let root = FileManager.default.temporaryDirectory
+        XCTAssertThrowsError(try TarArchive.safeDestination(root, relativePath: "../escape.txt"))
+        XCTAssertThrowsError(try TarArchive.safeDestination(root, relativePath: "a/../../escape.txt"))
+        XCTAssertNoThrow(try TarArchive.safeDestination(root, relativePath: "a/b.txt"))
     }
 
     private func encodePatchNumber(_ input: UInt64) -> [UInt8] {
