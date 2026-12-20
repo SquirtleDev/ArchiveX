@@ -6,7 +6,7 @@ on:
     branches: [ main, master ]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -77,3 +77,14 @@ jobs:
           path: build/ArchiveX-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish IPA to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: ArchiveX — build ${{ github.run_number }}
+          body: |
+            Unsigned ArchiveX IPA. Sign/install with your own method.
+            Fully offline archive manager: ZIP-family, TAR variants, gz/xz/zst/lz4/br streams, password ZIP, 7z/RAR extraction, ZAR, Xbox XISO tools.
+          files: build/ArchiveX-unsigned.ipa
+          fail_on_unmatched_files: true
