@@ -26,6 +26,28 @@ assert (w, h) == (1024, 1024), f"icon is {w}x{h}"
 assert ctype in (0, 2), f"icon has alpha channel (color type {ctype})"
 print("Icon OK: 1024x1024, no alpha")
 PY
+
+  # TEMP DIAGNOSTIC (remove after test failure is identified): run the test
+  # suite here and surface failure lines as annotations (logs need sign-in).
+  if [ "${CI:-}" = "true" ] && command -v xcodebuild >/dev/null 2>&1; then
+    xcodegen generate >/dev/null 2>&1 || true
+    DEVICE_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
+    if ! xcodebuild test -project ArchiveX.xcodeproj -scheme ArchiveX \
+        -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+        -derivedDataPath build/DiagDerivedData CODE_SIGNING_ALLOWED=NO \
+        > /tmp/diag-test.log 2>&1; then
+      grep -E "error:|XCTAssert|Test Case .* failed|failed \(|TEST FAILED|Failing tests" /tmp/diag-test.log | head -20 | while IFS= read -r line; do
+        clean=$(printf '%s' "$line" | tr -d '\r' | sed 's/%/%25/g')
+        echo "::error title=diag-test::${clean:0:400}"
+      done
+      grep -E "Test Suite .* (passed|failed)|Executed [0-9]+ tests" /tmp/diag-test.log | tail -5 | while IFS= read -r line; do
+        clean=$(printf '%s' "$line" | tr -d '\r' | sed 's/%/%25/g')
+        echo "::warning title=diag-test-summary::${clean:0:400}"
+      done
+    else
+      echo "::warning title=diag-test::xcodebuild test SUCCEEDED in audit"
+    fi
+  fi
   [ "$fail" -eq 0 ] && echo "Source audit passed."
   exit "$fail"
 fi
