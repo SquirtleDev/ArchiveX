@@ -397,7 +397,11 @@ struct ArchiveService {
         let safeName = try validatedArchiveName(name)
         try fileManager.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
         let suffix = "." + format.fileExtension
-        let outputName = safeName.lowercased().hasSuffix(suffix) ? safeName : safeName + suffix
+        // "data.tar" + TAR.GZ is "data.tar.gz", not "data.tar.tar.gz".
+        let baseName = format.fileExtension.hasPrefix("tar.")
+            && safeName.lowercased().hasSuffix(".tar")
+            ? String(safeName.dropLast(4)) : safeName
+        let outputName = baseName.lowercased().hasSuffix(suffix) ? baseName : baseName + suffix
         let output = outputDirectory.appendingPathComponent(outputName)
         guard !fileManager.fileExists(atPath: output.path) else { throw ArchiveServiceError.outputExists }
 
