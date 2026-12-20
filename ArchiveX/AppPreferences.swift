@@ -8,6 +8,12 @@ final class AppPreferences: ObservableObject {
     @Published var showFileDetails: Bool { didSet { defaults.set(showFileDetails, forKey: "showFileDetails") } }
     @Published var zarCompressionLevel: Int { didSet { defaults.set(zarCompressionLevel, forKey: "zarCompressionLevel") } }
     @Published var keepScreenAwake: Bool { didSet { defaults.set(keepScreenAwake, forKey: "keepScreenAwake") } }
+    /// Keep imported files in the persistent Library. When off, imports are
+    /// temporary copies that are removed after extraction / swept when stale.
+    @Published var keepImportsInLibrary: Bool { didSet { defaults.set(keepImportsInLibrary, forKey: "keepImportsInLibrary") } }
+    /// Delete the app's copy of an archive right after a verified extraction.
+    /// Default off; never touches the original in Files.
+    @Published var deleteArchiveAfterExtraction: Bool { didSet { defaults.set(deleteArchiveAfterExtraction, forKey: "deleteArchiveAfterExtraction") } }
     @Published private var red: Double { didSet { defaults.set(red, forKey: "accentRed") } }
     @Published private var green: Double { didSet { defaults.set(green, forKey: "accentGreen") } }
     @Published private var blue: Double { didSet { defaults.set(blue, forKey: "accentBlue") } }
@@ -22,6 +28,8 @@ final class AppPreferences: ObservableObject {
         showFileDetails = defaults.object(forKey: "showFileDetails") as? Bool ?? true
         zarCompressionLevel = min(19, max(1, defaults.object(forKey: "zarCompressionLevel") as? Int ?? 6))
         keepScreenAwake = defaults.object(forKey: "keepScreenAwake") as? Bool ?? false
+        keepImportsInLibrary = defaults.object(forKey: "keepImportsInLibrary") as? Bool ?? true
+        deleteArchiveAfterExtraction = defaults.object(forKey: "deleteArchiveAfterExtraction") as? Bool ?? false
         red = defaults.object(forKey: "accentRed") as? Double ?? 0.20
         green = defaults.object(forKey: "accentGreen") as? Double ?? 0.48
         blue = defaults.object(forKey: "accentBlue") as? Double ?? 0.96
@@ -62,6 +70,8 @@ final class AppPreferences: ObservableObject {
         showFileDetails = true
         zarCompressionLevel = 6
         keepScreenAwake = false
+        keepImportsInLibrary = true
+        deleteArchiveAfterExtraction = false
     }
 }
 

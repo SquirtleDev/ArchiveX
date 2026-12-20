@@ -22,6 +22,43 @@ final class FileLibrary: ObservableObject {
 
     private var currentTask: Task<Void, Never>?
     private var zipProgress: Progress?
+    private var memoryPressureSource: DispatchSourceMemoryPressure?
+
+    /// Files kept in the persistent Library (Documents/ArchiveX/Library).
+    @Published var libraryItems: [LibraryStore.Item] = []
+    var libraryTotalBytes: Int64 { libraryItems.reduce(0) { $0 + $1.size } }
+
+    init() {
+        // Reclaim stale temporary imports/temp files; Library is never swept.
+        DispatchQueue.global(qos: .utility).async { LibraryStore.sweepTemporaryFiles() }
+        refreshLibrary()
+        // Engines stream through bounded buffers, but if iOS still reports
+        // critical memory pressure mid-operation, cancel cleanly (partial
+        // output is removed) instead of being jetsammed.
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { [weak self] in
+            guard let self, self.isBusy else { return }
+            if source.data.contains(.critical) {
+                self.statusMessage = "Cancelled: iOS reported critical memory pressure. Partial output was removed."
+                self.cancelCurrentOperation()
+            }
+        }
+        source.resume()
+        memoryPressureSource = source
+    }
+
+    func refreshLibrary() {
+        if let directory = try? LibraryStore.libraryDirectory() {
+            libraryItems = LibraryStore.items(in: directory)
+        }
+    }
+
+    func deleteLibraryItem(_ item: LibraryStore.Item) {
+        try? FileManager.default.removeItem(at: item.url)
+        selectedFiles.removeAll { $0 == item.url }
+        analyzedFiles.removeAll { $0.url == item.url }
+        refreshLibrary()
+    }
 
     func addImportedFiles(_ urls: [URL]) {
         selectedFiles = urls
@@ -43,7 +80,11 @@ final class FileLibrary: ObservableObject {
         }
     }
 
-    func extract(_ file: AnalyzedFile, password: String? = nil, hapticsEnabled: Bool = true) {
+    /// - Parameter deleteSourceAfter: when true, the app's own copy of the
+    ///   archive (Library or temporary import, never the Files original) is
+    ///   deleted immediately after extraction succeeds and output verifies.
+    func extract(_ file: AnalyzedFile, password: String? = nil, hapticsEnabled: Bool = true,
+                 deleteSourceAfter: Bool = false) {
         guard file.extraction == .available || file.extraction == .conditional else {
             statusMessage = file.notes.joined(separator: "\n")
             return
@@ -64,7 +105,15 @@ final class FileLibrary: ObservableObject {
             switch result {
             case .success(let output):
                 recentItems.insert(.init(name: file.url.lastPathComponent, action: "Extracted \(file.detectedFormat)", date: .now, location: output), at: 0)
-                statusMessage = "Extraction completed. The extracted folder is saved in ArchiveX and can be shared from Recent activity."
+                var message = "Extraction completed. The extracted folder is saved in ArchiveX and can be shared from Recent activity."
+                if deleteSourceAfter,
+                   LibraryStore.deleteArchiveAfterVerifiedExtraction(file.url, output: output) {
+                    message += " The archive copy in ArchiveX was deleted to save space."
+                    selectedFiles.removeAll { $0 == file.url }
+                    analyzedFiles.removeAll { $0.url == file.url }
+                }
+                refreshLibrary()
+                statusMessage = message
                 if hapticsEnabled { UINotificationFeedbackGenerator().notificationOccurred(.success) }
             case .failure(let message):
                 statusMessage = message

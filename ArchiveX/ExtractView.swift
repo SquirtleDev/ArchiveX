@@ -34,7 +34,10 @@ struct ExtractView: View {
                     } else {
                         ForEach(library.analyzedFiles) { file in
                             AnalyzedFileCard(file: file) {
-                                library.extract(file, password: password, hapticsEnabled: preferences.hapticsEnabled)
+                                library.extract(file, password: password, hapticsEnabled: preferences.hapticsEnabled,
+                                            deleteSourceAfter: preferences.deleteArchiveAfterExtraction
+                                                || (!preferences.keepImportsInLibrary
+                                                    && !LibraryStore.isInLibrary(file.url)))
                             }
                         }
                     }

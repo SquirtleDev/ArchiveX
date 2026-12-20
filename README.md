@@ -4,7 +4,7 @@ ArchiveX is a native SwiftUI iPhone app. Imported files are copied into the app'
 
 ## Included in this project
 
-- Five navigation areas: Home, Extract, Compress, Formats, Settings.
+- Six navigation areas: Home, Extract, Compress, Library, Formats, Settings.
 - Native SwiftUI interface with Liquid Glass on supported iOS versions and a material fallback on earlier versions.
 - System, Light and Dark appearance choices; compact layout; accent presets; custom RGB sliders; haptics and analysis-detail preferences.
 - File import through the iOS Files document picker, including folders where the provider supports folder selection.
@@ -16,6 +16,8 @@ ArchiveX is a native SwiftUI iPhone app. Imported files are copied into the app'
 - Header inspection for WIM, SquashFS, DMG, VHDX, QCOW2, VMDK, CHD, NSP (PFS0 listing), XCI (HEAD + root HFS0 listing) and PlayStation PKG. Inspection never decrypts protected content and ArchiveX provides no keys.
 - Split RAR sets are detected with guidance to start from part 1 with all parts present.
 - Progress reporting with a Cancel button for extraction and creation.
+- Streaming, bounded-memory engines: extraction/creation move through 256 KiB buffers (including password ZIP decryption, inflation, HMAC and CRC), so peak RAM stays flat on multi-GB archives. Critical iOS memory pressure cancels cleanly and removes partial output; stale temporary imports are swept automatically.
+- Library tab: keep files inside ArchiveX (Documents/ArchiveX/Library, visible in Files), with storage-usage total, import, share, extract and delete. Settings control whether imports are kept in the Library or temporary (removed after extraction), and an off-by-default "Delete archive after extraction" option that deletes only ArchiveX's own copy after a verified extraction — never the original in Files.
 - 7-Zip extraction and read-only RAR4/RAR5 extraction through the bundled LibArchive artifact. Encrypted, damaged, multi-volume and unsupported variants may fail.
 - Xbox/Xbox 360 ISO/XISO extraction with recursive directory preservation, batch selections, ZIP-wrapped disc images, progress reporting and optional `$SystemUpdate` skipping.
 - Xbox disc inspection for partition/layout, file and directory listing, and `default.xex` Title ID, Media ID and version fields.

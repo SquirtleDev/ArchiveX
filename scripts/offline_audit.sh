@@ -26,28 +26,6 @@ assert (w, h) == (1024, 1024), f"icon is {w}x{h}"
 assert ctype in (0, 2), f"icon has alpha channel (color type {ctype})"
 print("Icon OK: 1024x1024, no alpha")
 PY
-
-  # TEMP DIAGNOSTIC (remove after CI failure is identified): surface the
-  # first build errors as workflow annotations, since logs need sign-in.
-  if [ "${CI:-}" = "true" ] && command -v xcodebuild >/dev/null 2>&1; then
-    echo "::warning title=diag-xcode::$(xcodebuild -version | tr '\n' ' ')"
-    xcrun simctl list devices available 2>/dev/null | grep -i iphone | head -3 | while IFS= read -r line; do
-      echo "::warning title=diag-sim::${line:0:200}"
-    done
-    xcodegen generate >/dev/null 2>&1 || echo "::error title=diag::xcodegen failed"
-    xcodebuild -resolvePackageDependencies -project ArchiveX.xcodeproj -scheme ArchiveX >/dev/null 2>&1 \
-      || echo "::error title=diag::package resolve failed"
-    if ! xcodebuild build-for-testing -project ArchiveX.xcodeproj -scheme ArchiveX \
-        -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DiagDerivedData \
-        CODE_SIGNING_ALLOWED=NO > /tmp/diag-build.log 2>&1; then
-      grep -E "error:|BUILD FAILED|The following build commands failed" /tmp/diag-build.log | head -15 | while IFS= read -r line; do
-        clean=$(printf '%s' "$line" | tr -d '\r' | sed 's/%/%25/g')
-        echo "::error title=diag-build::${clean:0:400}"
-      done
-    else
-      echo "::warning title=diag-build::build-for-testing SUCCEEDED"
-    fi
-  fi
   [ "$fail" -eq 0 ] && echo "Source audit passed."
   exit "$fail"
 fi

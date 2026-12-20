@@ -15,6 +15,9 @@ struct MainTabView: View {
             CompressView()
                 .tabItem { Label("Compress", systemImage: "doc.zipper") }
                 .tag(MainTab.compress)
+            LibraryView()
+                .tabItem { Label("Library", systemImage: "books.vertical") }
+                .tag(MainTab.library)
             FormatsView()
                 .tabItem { Label("Formats", systemImage: "square.grid.2x2") }
                 .tag(MainTab.formats)

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject private var preferences: AppPreferences
+    @EnvironmentObject private var library: FileLibrary
 
     var body: some View {
         NavigationStack {
@@ -53,6 +54,24 @@ struct SettingsView: View {
                     Toggle("Keep screen awake", isOn: $preferences.keepScreenAwake)
                 }
 
+                Section("Library & storage") {
+                    Toggle("Keep imported files in Library", isOn: $preferences.keepImportsInLibrary)
+                    Text(preferences.keepImportsInLibrary
+                         ? "Imports are copied into the Library and kept until you delete them. They count toward ArchiveX storage."
+                         : "Imports are temporary copies, removed after extraction and swept when stale. Only files you add to the Library are kept.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Toggle("Delete archive after extraction", isOn: $preferences.deleteArchiveAfterExtraction)
+                    Text("Warning: when on, ArchiveX deletes its own copy of the archive (Library or temporary import) immediately after extraction succeeds and the output is verified. Your original file in Files is never touched, but the ArchiveX copy cannot be recovered. Deleting pieces during extraction is not done: most formats need the whole archive until the end, and unlinking an open file does not free space on iOS.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Text("Library storage used")
+                        Spacer()
+                        Text(ByteCountFormatter.string(
+                            fromByteCount: library.libraryTotalBytes, countStyle: .file))
+                            .foregroundStyle(.secondary).monospacedDigit()
+                    }
+                }
+
                 Section("ZAR compression") {
                     HStack {
                         Text("Compression level")
@@ -84,6 +103,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Settings")
+            .onAppear { library.refreshLibrary() }
         }
     }
 

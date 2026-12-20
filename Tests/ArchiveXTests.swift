@@ -469,6 +469,84 @@ final class ArchiveXTests: XCTestCase {
         XCTAssertNoThrow(try TarArchive.safeDestination(root, relativePath: "a/b.txt"))
     }
 
+
+    func testLargeSyntheticStreamingRoundTrips() throws {
+        // 32 MiB of patterned data through TAR.GZ, standalone GZ and ZIP.
+        // Engines stream in bounded chunks, so this must not need the whole
+        // file (or archive) resident in memory.
+        let manager = FileManager.default
+        let root = manager.temporaryDirectory.appendingPathComponent("ArchiveX-large-\(UUID().uuidString)", isDirectory: true)
+        defer { try? manager.removeItem(at: root) }
+        try manager.createDirectory(at: root, withIntermediateDirectories: true)
+        let source = root.appendingPathComponent("big.bin")
+        let handle = try FileHandle(forWritingTo: {
+            manager.createFile(atPath: source.path, contents: nil)
+            return source
+        }())
+        var block = Data(count: 1 << 20)
+        for index in block.indices { block[index] = UInt8((index / 4096) % 251) }
+        for _ in 0..<32 { try handle.write(contentsOf: block) }
+        try handle.close()
+        let expectedSize = 32 * 1024 * 1024
+
+        let service = ArchiveService()
+        for format in [CreationFormat.tgz, .gz, .zip] {
+            let archive = try service.create(from: [source], format: format,
+                                             named: "big.bin", in: root)
+            let output = root.appendingPathComponent("out-\(format.rawValue)", isDirectory: true)
+            try service.extract(from: archive, to: output)
+            let extracted = output.appendingPathComponent("big.bin")
+            let size = try extracted.resourceValues(forKeys: [.fileSizeKey]).fileSize
+            XCTAssertEqual(size, expectedSize, format.rawValue)
+            // Spot-check first and last bytes without loading the file.
+            let reader = try FileHandle(forReadingFrom: extracted)
+            let head = try reader.read(upToCount: 8192) ?? Data()
+            XCTAssertEqual(head, Data(block[0..<8192]), format.rawValue)
+            try reader.seek(toOffset: UInt64(expectedSize - 8192))
+            let tail = try reader.read(upToCount: 8192) ?? Data()
+            XCTAssertEqual(tail, Data(block[(block.count - 8192)...]), format.rawValue)
+            try reader.close()
+            try manager.removeItem(at: archive)
+            try manager.removeItem(at: output)
+        }
+    }
+
+    func testLibraryStoreAndDeleteAfterVerifiedExtraction() throws {
+        let manager = FileManager.default
+        let library = try LibraryStore.libraryDirectory()
+        let kept = library.appendingPathComponent("ArchiveX-test-\(UUID().uuidString).zip")
+        try Data(repeating: 1, count: 1234).write(to: kept)
+        defer { try? manager.removeItem(at: kept) }
+        XCTAssertTrue(LibraryStore.isInLibrary(kept))
+        XCTAssertTrue(LibraryStore.isAppOwnedCopy(kept))
+        XCTAssertTrue(LibraryStore.items(in: library).contains { $0.url == kept && $0.size == 1234 })
+        XCTAssertGreaterThanOrEqual(LibraryStore.totalBytes(in: library), 1234)
+
+        // Verified output required before deletion.
+        let emptyOutput = manager.temporaryDirectory.appendingPathComponent("ArchiveX-empty-\(UUID().uuidString)", isDirectory: true)
+        try manager.createDirectory(at: emptyOutput, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: emptyOutput) }
+        XCTAssertFalse(LibraryStore.outputIsVerified(emptyOutput))
+        XCTAssertFalse(LibraryStore.deleteArchiveAfterVerifiedExtraction(kept, output: emptyOutput))
+        XCTAssertTrue(manager.fileExists(atPath: kept.path))
+
+        let output = manager.temporaryDirectory.appendingPathComponent("ArchiveX-out-\(UUID().uuidString)", isDirectory: true)
+        try manager.createDirectory(at: output, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: output) }
+        try Data("payload".utf8).write(to: output.appendingPathComponent("file.txt"))
+        XCTAssertTrue(LibraryStore.outputIsVerified(output))
+        XCTAssertTrue(LibraryStore.deleteArchiveAfterVerifiedExtraction(kept, output: output))
+        XCTAssertFalse(manager.fileExists(atPath: kept.path))
+
+        // Files outside the app's Library/Imports are never deleted.
+        let external = manager.temporaryDirectory.appendingPathComponent("external-\(UUID().uuidString).zip")
+        try Data(repeating: 2, count: 10).write(to: external)
+        defer { try? manager.removeItem(at: external) }
+        XCTAssertFalse(LibraryStore.isAppOwnedCopy(external))
+        XCTAssertFalse(LibraryStore.deleteArchiveAfterVerifiedExtraction(external, output: output))
+        XCTAssertTrue(manager.fileExists(atPath: external.path))
+    }
+
     private func encodePatchNumber(_ input: UInt64) -> [UInt8] {
         var value = input
         var bytes: [UInt8] = []

@@ -1,4 +1,5 @@
 import Foundation
+import Compression
 import zlib
 import libzstd
 
@@ -26,7 +27,7 @@ enum StreamCodec: String, CaseIterable {
 /// Single-stream codecs (one file in, one file out). TAR variants are built by
 /// piping a TAR archive through these codecs in ArchiveService.
 enum StreamCompression {
-    private static let chunkSize = 1 << 20
+    private static let chunkSize = 256 * 1024  // bounded buffers: peak RAM stays flat on huge files
 
     static func compressFile(_ source: URL, to destination: URL, codec: StreamCodec,
                              progress: ArchiveProgressHandler? = nil) throws {

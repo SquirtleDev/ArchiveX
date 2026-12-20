@@ -2,8 +2,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ArchiveFileImporter: ViewModifier {
+    @EnvironmentObject private var preferences: AppPreferences
     @Binding var isPresented: Bool
     let allowsMultiple: Bool
+    /// Library imports always land in the persistent Library.
+    var forceLibrary = false
     let onImport: ([URL]) -> Void
     @State private var errorMessage: String?
 
@@ -45,15 +48,18 @@ struct ArchiveFileImporter: ViewModifier {
         guard !sources.isEmpty else { return [] }
         let manager = FileManager.default
         do {
-            let support = try manager.url(
-                for: .applicationSupportDirectory,
-                in: .userDomainMask,
-                appropriateFor: nil,
-                create: true
-            )
-            let importRoot = support.appendingPathComponent("ArchiveX/Imports", isDirectory: true)
-            let batchFolder = importRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
-            try manager.createDirectory(at: batchFolder, withIntermediateDirectories: true)
+            // Persistent Library when the user keeps imports, otherwise a
+            // temporary batch folder that is swept when stale / deleted
+            // after extraction. Either way this is the app's own copy; the
+            // original in Files is never modified.
+            let batchFolder: URL
+            if forceLibrary || preferences.keepImportsInLibrary {
+                batchFolder = try LibraryStore.libraryDirectory()
+            } else {
+                batchFolder = try LibraryStore.importsDirectory()
+                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try manager.createDirectory(at: batchFolder, withIntermediateDirectories: true)
+            }
 
             var copied: [URL] = []
             for source in sources {
@@ -97,7 +103,10 @@ struct ArchiveFileImporter: ViewModifier {
 }
 
 extension View {
-    func archiveFileImporter(isPresented: Binding<Bool>, allowsMultiple: Bool = false, onImport: @escaping ([URL]) -> Void) -> some View {
-        modifier(ArchiveFileImporter(isPresented: isPresented, allowsMultiple: allowsMultiple, onImport: onImport))
+    func archiveFileImporter(isPresented: Binding<Bool>, allowsMultiple: Bool = false,
+                             forceLibrary: Bool = false,
+                             onImport: @escaping ([URL]) -> Void) -> some View {
+        modifier(ArchiveFileImporter(isPresented: isPresented, allowsMultiple: allowsMultiple,
+                                     forceLibrary: forceLibrary, onImport: onImport))
     }
 }
