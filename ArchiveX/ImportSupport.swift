@@ -1,5 +1,42 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
+
+/// Document picker that always copies selected files into the app
+/// (`asCopy: true`) instead of opening them in place. Opening in place can
+/// leave the picker unresponsive when the user taps Open; a copy always
+/// lands in the app sandbox, then ArchiveX copies it into Documents/Inbox
+/// and imports from there. Imported files are viewable in the Inbox folder
+/// in the app's data folder (Files > On My iPhone > ArchiveX > Inbox).
+private struct CopyingDocumentPicker: UIViewControllerRepresentable {
+    let allowsMultiple: Bool
+    let onPick: ([URL]) -> Void
+    let onCancel: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
+        picker.allowsMultipleSelection = allowsMultiple
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let parent: CopyingDocumentPicker
+        init(_ parent: CopyingDocumentPicker) { self.parent = parent }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            parent.onPick(urls)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            parent.onCancel()
+        }
+    }
+}
 
 struct ArchiveFileImporter: ViewModifier {
     @EnvironmentObject private var preferences: AppPreferences
@@ -12,25 +49,22 @@ struct ArchiveFileImporter: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .fileImporter(
-                isPresented: $isPresented,
-                allowedContentTypes: [.item],
-                allowsMultipleSelection: allowsMultiple
-            ) { result in
-                switch result {
-                case .success(let urls):
-                    let copied = copyIntoSandbox(urls)
-                    if copied.isEmpty {
+            .sheet(isPresented: $isPresented) {
+                CopyingDocumentPicker(allowsMultiple: allowsMultiple) { urls in
+                    isPresented = false
+                    let imported = importViaInbox(urls)
+                    if imported.isEmpty {
                         errorMessage = "ArchiveX could not access the selected item. Check that it is available in Files, then try again."
                     } else {
-                        if copied.count != urls.count {
+                        if imported.count != urls.count {
                             errorMessage = "Some selected items could not be imported. The items that succeeded are ready to use."
                         }
-                        onImport(copied)
+                        onImport(imported)
                     }
-                case .failure(let error):
-                    errorMessage = error.localizedDescription
+                } onCancel: {
+                    isPresented = false
                 }
+                .ignoresSafeArea()
             }
             .alert("Import issue", isPresented: Binding(
                 get: { errorMessage != nil },
@@ -42,45 +76,52 @@ struct ArchiveFileImporter: ViewModifier {
             }
     }
 
-    // Keep original filenames and relative paths within one import batch. This
-    // matters for companion-file formats such as CUE + BIN.
-    private func copyIntoSandbox(_ sources: [URL]) -> [URL] {
+    // Copy every selected file into Documents/Inbox first (viewable in the
+    // Files app), then import from that Inbox copy: into the persistent
+    // Library when the user keeps imports, otherwise the Inbox copy itself
+    // is the working copy (swept when stale / deleted after extraction if
+    // that setting is on). The original in Files is never modified.
+    // Original filenames are kept within one import batch, which matters
+    // for companion-file formats such as CUE + BIN.
+    private func importViaInbox(_ sources: [URL]) -> [URL] {
         guard !sources.isEmpty else { return [] }
         let manager = FileManager.default
         do {
-            // Persistent Library when the user keeps imports, otherwise a
-            // temporary batch folder that is swept when stale / deleted
-            // after extraction. Either way this is the app's own copy; the
-            // original in Files is never modified.
-            let batchFolder: URL
-            if forceLibrary || preferences.keepImportsInLibrary {
-                batchFolder = try LibraryStore.libraryDirectory()
-            } else {
-                batchFolder = try LibraryStore.importsDirectory()
-                    .appendingPathComponent(UUID().uuidString, isDirectory: true)
-                try manager.createDirectory(at: batchFolder, withIntermediateDirectories: true)
-            }
+            let inbox = try LibraryStore.inboxDirectory()
+            let keepInLibrary = forceLibrary || preferences.keepImportsInLibrary
+            let library = keepInLibrary ? try LibraryStore.libraryDirectory() : nil
 
-            var copied: [URL] = []
+            var imported: [URL] = []
             for source in sources {
                 let accessed = source.startAccessingSecurityScopedResource()
                 defer { if accessed { source.stopAccessingSecurityScopedResource() } }
 
-                let destination = uniqueDestination(for: source.lastPathComponent, in: batchFolder)
+                let inboxCopy = uniqueDestination(for: source.lastPathComponent, in: inbox)
                 var coordinationError: NSError?
                 var copyError: Error?
                 NSFileCoordinator(filePresenter: nil).coordinate(readingItemAt: source, options: [], error: &coordinationError) { coordinatedURL in
                     do {
-                        try manager.copyItem(at: coordinatedURL, to: destination)
+                        try manager.copyItem(at: coordinatedURL, to: inboxCopy)
                     } catch {
                         copyError = error
                     }
                 }
-                if coordinationError == nil && copyError == nil {
-                    copied.append(destination)
+                guard coordinationError == nil, copyError == nil else { continue }
+
+                if let library {
+                    let destination = uniqueDestination(for: inboxCopy.lastPathComponent, in: library)
+                    do {
+                        try manager.copyItem(at: inboxCopy, to: destination)
+                        imported.append(destination)
+                    } catch {
+                        // Library copy failed; the Inbox copy is still usable.
+                        imported.append(inboxCopy)
+                    }
+                } else {
+                    imported.append(inboxCopy)
                 }
             }
-            return copied
+            return imported
         } catch {
             return []
         }

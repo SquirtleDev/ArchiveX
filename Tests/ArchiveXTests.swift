@@ -538,7 +538,15 @@ final class ArchiveXTests: XCTestCase {
         XCTAssertTrue(LibraryStore.deleteArchiveAfterVerifiedExtraction(kept, output: output))
         XCTAssertFalse(manager.fileExists(atPath: kept.path))
 
-        // Files outside the app's Library/Imports are never deleted.
+        // Inbox copies are app-owned and viewable in the data folder.
+        let inbox = try LibraryStore.inboxDirectory()
+        XCTAssertEqual(inbox.lastPathComponent, "Inbox")
+        let inboxCopy = inbox.appendingPathComponent("ArchiveX-inbox-\(UUID().uuidString).zip")
+        try Data(repeating: 3, count: 10).write(to: inboxCopy)
+        defer { try? manager.removeItem(at: inboxCopy) }
+        XCTAssertTrue(LibraryStore.isAppOwnedCopy(inboxCopy))
+
+        // Files outside the app's Library/Imports/Inbox are never deleted.
         let external = manager.temporaryDirectory.appendingPathComponent("external-\(UUID().uuidString).zip")
         try Data(repeating: 2, count: 10).write(to: external)
         defer { try? manager.removeItem(at: external) }

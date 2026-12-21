@@ -7,7 +7,7 @@ ArchiveX is a native SwiftUI iPhone app. Imported files are copied into the app'
 - Six navigation areas: Home, Extract, Compress, Library, Formats, Settings.
 - Native SwiftUI interface with Liquid Glass on supported iOS versions and a material fallback on earlier versions.
 - System, Light and Dark appearance choices; compact layout; accent presets; custom RGB sliders; haptics and analysis-detail preferences.
-- File import through the iOS Files document picker, including folders where the provider supports folder selection.
+- File import through the iOS Files document picker, including folders where the provider supports folder selection. The picker always copies selected files into the app (never opens them in place, which can leave the picker unresponsive on Open); imports land in Documents/Inbox — viewable in Files > On My iPhone > ArchiveX > Inbox — and are imported from there. Settings > About shows the app version and build.
 - Signature-aware identification for common archive, package, disk-image and Xbox XDVDFS/XISO headers. A filename extension alone is never described as proof that a file is valid.
 - Local extraction through ZIPFoundation, LibArchive, the dedicated Xbox XDVDFS reader, the native ZAR reader, a native TAR reader/writer, and native stream codecs (gzip, XZ, Zstandard, LZ4 frame, Brotli).
 - ZIP-family containers extract like ZIP: APK, IPA, JAR/WAR/EAR, EPUB, CBZ, ODT/DOCX/XLSX/PPTX, VSIX, NuGet, wheel, XPI, KMZ, XPS and more. CRX2/CRX3 browser-extension headers are parsed and the embedded ZIP payload extracts (signatures are not verified).

@@ -1,9 +1,11 @@
 import Foundation
 
-/// On-device file library. Files the user keeps live in
-/// Documents/ArchiveX/Library (visible in the Files app, persists between
-/// launches, counts toward the app's storage). Temporary imports live in
-/// Application Support/ArchiveX/Imports and are swept when stale.
+/// On-device file library. Every picker import is first copied into
+/// Documents/Inbox (visible in Files > On My iPhone > ArchiveX > Inbox).
+/// Files the user keeps also live in Documents/ArchiveX/Library (visible
+/// in the Files app, persists between launches, counts toward the app's
+/// storage). Temporary imports live in Application Support/ArchiveX/Imports
+/// and are swept when stale, as are stale Inbox copies.
 ///
 /// Deletion policy: ArchiveX never rewrites or truncates an archive while it
 /// is being extracted. Unlinking a file that is still open does not reclaim
@@ -25,6 +27,16 @@ enum LibraryStore {
         let documents = try FileManager.default.url(
             for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         let directory = documents.appendingPathComponent("ArchiveX/Library", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
+    /// Documents/Inbox: landing spot for every file-picker import. Created
+    /// at boot so it is always viewable in the app's data folder.
+    static func inboxDirectory() throws -> URL {
+        let documents = try FileManager.default.url(
+            for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let directory = documents.appendingPathComponent("Inbox", isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory
     }
@@ -61,7 +73,7 @@ enum LibraryStore {
     /// other apps are never touched.
     static func isAppOwnedCopy(_ url: URL) -> Bool {
         let path = url.standardizedFileURL.path
-        for directory in [try? libraryDirectory(), try? importsDirectory()] {
+        for directory in [try? libraryDirectory(), try? importsDirectory(), try? inboxDirectory()] {
             if let directory, path.hasPrefix(directory.standardizedFileURL.path + "/") {
                 return true
             }
@@ -120,6 +132,9 @@ enum LibraryStore {
         }
         if let imports = try? importsDirectory() {
             sweep(imports) { _ in true }
+        }
+        if let inbox = try? inboxDirectory() {
+            sweep(inbox) { _ in true }
         }
         sweep(manager.temporaryDirectory) { $0.hasPrefix("ArchiveX-") }
         return reclaimed

@@ -6,6 +6,12 @@ struct ArchiveXApp: App {
     @StateObject private var preferences = AppPreferences()
     @StateObject private var library = FileLibrary()
 
+    init() {
+        // Inbox exists from first launch so imported files are always
+        // viewable in Files > On My iPhone > ArchiveX > Inbox.
+        _ = try? LibraryStore.inboxDirectory()
+    }
+
     var body: some Scene {
         WindowGroup {
             MainTabView()

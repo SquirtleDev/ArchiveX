@@ -96,6 +96,13 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
+                Section("About") {
+                    LabeledContent("Version", value: appVersion)
+                    LabeledContent("Build", value: appBuild)
+                    Text("Imported files are copied to the Inbox folder in ArchiveX's data folder (Files > On My iPhone > ArchiveX > Inbox).")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+
                 Section {
                     Button("Reset all settings", role: .destructive) {
                         preferences.reset()
@@ -105,6 +112,14 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .onAppear { library.refreshLibrary() }
         }
+    }
+
+    private var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+    }
+
+    private var appBuild: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
     }
 
     @ViewBuilder
