@@ -73,8 +73,9 @@ final class ArchiveXTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: extracted, encoding: .utf8), "ArchiveX local test")
     }
 
-    func testNoOptionalOnlineFeaturesExist() {
-        XCTAssertTrue(OfflinePolicy.optionalOnlineFeatures.isEmpty)
+    func testDownloadsIsTheOnlyOptionalOnlineFeature() {
+        XCTAssertEqual(OfflinePolicy.optionalOnlineFeatures.count, 1)
+        XCTAssertTrue(OfflinePolicy.optionalOnlineFeatures[0].contains("Downloads"))
         XCTAssertFalse(OfflinePolicy.offlineFeatures.isEmpty)
     }
 
@@ -585,4 +586,37 @@ final class ArchiveXTests: XCTestCase {
         data[offset + 3] = UInt8((value >> 24) & 0xFF)
     }
 
+}
+
+
+final class DownloadPlannerTests: XCTestCase {
+    func testChunkSizeClampsToOneThroughSixteenMiB() {
+        let mib: Int64 = 1024 * 1024
+        XCTAssertEqual(DownloadPlanner.chunkSize(totalBytes: 4 * mib, connections: 32), mib)
+        XCTAssertEqual(DownloadPlanner.chunkSize(totalBytes: 8 * 1024 * mib, connections: 1), 16 * mib)
+        XCTAssertEqual(DownloadPlanner.chunkSize(totalBytes: 0, connections: 8), 8 * mib)
+    }
+
+    func testChunkPlanCoversFileExactly() {
+        var item = DownloadItem(urlString: "https://example.com/a.zip", fileName: "a.zip")
+        item.totalBytes = 100
+        item.chunkSize = 30
+        XCTAssertEqual(item.chunkCount, 4)
+        XCTAssertEqual(item.chunkRange(0).start, 0)
+        XCTAssertEqual(item.chunkRange(3).start, 90)
+        XCTAssertEqual(item.chunkRange(3).end, 99)
+    }
+
+    func testMagnetParsing() {
+        let parsed = DownloadPlanner.parseMagnet(
+            "magnet:?xt=urn:btih:ABC123&dn=My%20File.zip")
+        XCTAssertEqual(parsed?.name, "My File.zip")
+        XCTAssertEqual(parsed?.hash, "ABC123")
+        XCTAssertNil(DownloadPlanner.parseMagnet("https://example.com/a.zip"))
+    }
+
+    func testFileNameSanitizing() {
+        XCTAssertEqual(DownloadPlanner.sanitizeFileName("a/b:c.zip"), "a-b-c.zip")
+        XCTAssertEqual(DownloadPlanner.sanitizeFileName("  "), "download")
+    }
 }

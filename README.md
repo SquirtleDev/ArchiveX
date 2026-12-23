@@ -4,7 +4,7 @@ ArchiveX is a native SwiftUI iPhone app. Imported files are copied into the app'
 
 ## Included in this project
 
-- Six navigation areas: Home, Extract, Compress, Library, Formats, Settings.
+- Seven navigation areas: Home, Extract, Compress, Library, Downloads, Formats, Settings.
 - Native SwiftUI interface with Liquid Glass on supported iOS versions and a material fallback on earlier versions.
 - System, Light and Dark appearance choices; compact layout; accent presets; custom RGB sliders; haptics and analysis-detail preferences.
 - File import through the iOS Files document picker, including folders where the provider supports folder selection. The picker always copies selected files into the app (never opens them in place, which can leave the picker unresponsive on Open); imports land in Documents/Inbox — viewable in Files > On My iPhone > ArchiveX > Inbox — and are imported from there. Settings > About shows the app version and build.
@@ -38,11 +38,15 @@ ArchiveX is a native SwiftUI iPhone app. Imported files are copied into the app'
 
 See [`Documentation/FORMAT_SUPPORT.md`](Documentation/FORMAT_SUPPORT.md) for the full requested format list and operation-by-operation status. See [`Documentation/BUILD_VALIDATION.md`](Documentation/BUILD_VALIDATION.md) for what has and has not been tested.
 
-## Strict offline-first operation
+## Downloads (Prism-style, opt-in)
 
-ArchiveX runs entirely on the iPhone. It has no networking code, account, login, remote server, cloud processing, subscription check, analytics or telemetry. ZIPFoundation, LibArchive and Zstandard are compiled into the app, and no engine or plugin is downloaded at runtime. No feature requires an internet connection, so there are no optional online features. GitHub Actions downloads dependencies only at build time.
+The Downloads tab is a Prism-style download manager: paste a file link and ArchiveX fetches it with up to 32 parallel HTTP Range connections (Settings > Downloads, default 8), split into on-disk chunks so pause/resume/retry and relaunch only re-request missing chunks. Downloads run on a background URLSession and continue while the app is backgrounded; progress shows bytes, percent, speed and ETA. Finished files are assembled with bounded RAM into Documents/Inbox and copied to the Library (setting, on by default). Direct media files (.mp4/.mp3/.m4a and similar) download as files, and unencrypted HLS (.m3u8) playlists are grabbed segment by segment into a .ts file. Video page links (YouTube etc.) and encrypted HLS are refused honestly. Magnet links are parsed and saved but the torrent peer engine is not integrated yet; .torrent files download as files. Cellular downloads and completion notifications are off by default. Only download files you have the rights to.
 
-Enforcement: `scripts/offline_audit.sh` runs in CI (source scan, icon check, no App Transport Security exceptions, privacy manifest and bundled-library check), and unit tests check the privacy manifest. Acceptance test: install the IPA, enable Airplane Mode, then run each advertised operation (analyze, extract supported formats, create ZIP, recent activity, settings).
+## Offline-first operation
+
+Every archive feature runs entirely on the iPhone, including in Airplane Mode. Downloads is the single online feature and only fetches URLs the user pastes in. There is no account, login, remote server, cloud processing, subscription check, analytics or telemetry. ZIPFoundation, LibArchive and Zstandard are compiled into the app, and no engine or plugin is downloaded at runtime. GitHub Actions downloads dependencies only at build time.
+
+Enforcement: `scripts/offline_audit.sh` runs in CI (networking APIs confined to `DownloadManager.swift`, no analytics/web views, icon check, no App Transport Security exceptions, privacy manifest and bundled-library check), and unit tests check the privacy manifest and the download chunk planner. Acceptance test: install the IPA, enable Airplane Mode, then run each archive operation (analyze, extract supported formats, create ZIP, recent activity, settings); Downloads alone needs a connection.
 
 Password-protected ZIP archives (ZipCrypto and WinZip AES) extract with the password entered in the Extract tab. Password-protected 7z/RAR archives are detected and reported because those engines do not expose password input.
 
@@ -54,7 +58,7 @@ Password-protected ZIP archives (ZipCrypto and WinZip AES) extract with the pass
 - ISO support is ISO9660, not a promise to read every UDF/hybrid disc image.
 - `.deb` extraction unpacks the outer AR container and recursively extracts nested control/data tar members whose codec is supported; a `.tar.bz2` member stays packed because bzip2 is not integrated.
 - ZIP creation streams entries directly from their source locations; no temp staging copy is made. Password ZIP extraction decrypts one entry in memory at a time (256 MiB per-entry cap).
-- No cloud upload, server-side processing, or remote file conversion service is included.
+- No cloud upload, server-side processing, or remote file conversion service is included. Downloads only fetch user-entered URLs directly from their origin server; nothing is uploaded.
 
 ## Build with GitHub Actions
 

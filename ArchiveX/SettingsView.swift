@@ -86,13 +86,32 @@ struct SettingsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
+                Section("Downloads") {
+                    HStack {
+                        Text("Connections")
+                        Spacer()
+                        Text("\(preferences.downloadConnections)").monospacedDigit().foregroundStyle(.secondary)
+                    }
+                    Slider(value: Binding(
+                        get: { Double(preferences.downloadConnections) },
+                        set: { preferences.downloadConnections = Int($0.rounded()) }
+                    ), in: 1...32, step: 1)
+                    Text("Parallel Range connections per download (Prism-style, up to 32). More is not always faster and some servers throttle or refuse many connections.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Toggle("Allow cellular downloads", isOn: $preferences.downloadCellular)
+                    Text("Off by default. Changing this applies to new downloads after relaunch.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Toggle("Save finished downloads to Library", isOn: $preferences.downloadAutoImportLibrary)
+                    Toggle("Notify when a download finishes", isOn: $preferences.downloadNotifications)
+                }
+
                 Section("Offline & Privacy") {
-                    Label("Works fully offline, including in Airplane Mode.", systemImage: "airplane")
+                    Label("Archive features work fully offline, including in Airplane Mode. Downloads is the only online feature and only fetches links you paste.", systemImage: "airplane")
                     Label("No account, login, server or subscription check.", systemImage: "person.crop.circle.badge.xmark")
-                    Label("Extraction engines are bundled inside the app. Nothing is downloaded.", systemImage: "shippingbox")
+                    Label("Extraction engines are bundled inside the app; no engine or plugin is downloaded.", systemImage: "shippingbox")
                     Label("File contents, filenames and passwords never leave this iPhone. No analytics or telemetry.", systemImage: "lock.shield")
                     Label("Imported files are copied into ArchiveX's private on-device storage.", systemImage: "iphone")
-                    Text("No ArchiveX feature requires an internet connection.")
+                    Text("No archive feature requires an internet connection.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
 

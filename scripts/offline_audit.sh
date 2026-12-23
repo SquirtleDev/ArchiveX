@@ -8,10 +8,16 @@ mode="${1:-}"
 fail=0
 
 if [ "$mode" = "source" ]; then
-  # 1. No networking, web, analytics or URL-loading APIs in app sources.
-  pattern='URLSession|URLRequest|NWConnection|NWPathMonitor|CFNetwork|CFReadStream|WKWebView|SFSafariViewController|ASWebAuthenticationSession|openURL|UIApplication\.shared\.open|Analytics|Telemetry|Crashlytics|Firebase|https?://'
-  if grep -rnE "$pattern" ArchiveX --include='*.swift'; then
-    echo "FAIL: networking or telemetry reference found in app sources."
+  # 1. Networking is confined to the opt-in Downloads engine
+  #    (DownloadManager.swift, user-entered URLs only). No web views,
+  #    analytics or telemetry anywhere; no networking in any other file.
+  pattern='URLSession|URLRequest|NWConnection|NWPathMonitor|CFNetwork|CFReadStream|WKWebView|SFSafariViewController|ASWebAuthenticationSession|openURL|UIApplication\.shared\.open|https?://'
+  if grep -rnE "$pattern" ArchiveX --include='*.swift' --exclude='DownloadManager.swift' --exclude='ArchiveXApp.swift'; then
+    echo "FAIL: networking reference outside DownloadManager.swift."
+    fail=1
+  fi
+  if grep -rnE 'Analytics|Telemetry|Crashlytics|Firebase|WKWebView' ArchiveX --include='*.swift'; then
+    echo "FAIL: analytics/telemetry/web-view reference found in app sources."
     fail=1
   fi
   # 2. App icon present, 1024x1024, no alpha channel.

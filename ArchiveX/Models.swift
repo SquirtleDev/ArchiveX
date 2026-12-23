@@ -6,6 +6,7 @@ enum MainTab: String, CaseIterable, Identifiable {
     case extract = "Extract"
     case compress = "Compress"
     case library = "Library"
+    case downloads = "Downloads"
     case formats = "Formats"
     case settings = "Settings"
 
@@ -17,6 +18,7 @@ enum MainTab: String, CaseIterable, Identifiable {
         case .extract: return "archivebox"
         case .compress: return "doc.zipper"
         case .library: return "books.vertical"
+        case .downloads: return "arrow.down.circle"
         case .formats: return "square.grid.2x2"
         case .settings: return "slider.horizontal.3"
         }

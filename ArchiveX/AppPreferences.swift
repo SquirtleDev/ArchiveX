@@ -14,6 +14,11 @@ final class AppPreferences: ObservableObject {
     /// Delete the app's copy of an archive right after a verified extraction.
     /// Default off; never touches the original in Files.
     @Published var deleteArchiveAfterExtraction: Bool { didSet { defaults.set(deleteArchiveAfterExtraction, forKey: "deleteArchiveAfterExtraction") } }
+    /// Prism-style downloads (opt-in): parallel Range connections, 1...32.
+    @Published var downloadConnections: Int { didSet { defaults.set(min(32, max(1, downloadConnections)), forKey: "downloadConnections") } }
+    @Published var downloadCellular: Bool { didSet { defaults.set(downloadCellular, forKey: "downloadCellular") } }
+    @Published var downloadAutoImportLibrary: Bool { didSet { defaults.set(downloadAutoImportLibrary, forKey: "downloadAutoImportLibrary") } }
+    @Published var downloadNotifications: Bool { didSet { defaults.set(downloadNotifications, forKey: "downloadNotifications") } }
     @Published private var red: Double { didSet { defaults.set(red, forKey: "accentRed") } }
     @Published private var green: Double { didSet { defaults.set(green, forKey: "accentGreen") } }
     @Published private var blue: Double { didSet { defaults.set(blue, forKey: "accentBlue") } }
@@ -30,6 +35,10 @@ final class AppPreferences: ObservableObject {
         keepScreenAwake = defaults.object(forKey: "keepScreenAwake") as? Bool ?? false
         keepImportsInLibrary = defaults.object(forKey: "keepImportsInLibrary") as? Bool ?? true
         deleteArchiveAfterExtraction = defaults.object(forKey: "deleteArchiveAfterExtraction") as? Bool ?? false
+        downloadConnections = min(32, max(1, defaults.object(forKey: "downloadConnections") as? Int ?? 8))
+        downloadCellular = defaults.object(forKey: "downloadCellular") as? Bool ?? false
+        downloadAutoImportLibrary = defaults.object(forKey: "downloadAutoImportLibrary") as? Bool ?? true
+        downloadNotifications = defaults.object(forKey: "downloadNotifications") as? Bool ?? false
         red = defaults.object(forKey: "accentRed") as? Double ?? 0.20
         green = defaults.object(forKey: "accentGreen") as? Double ?? 0.48
         blue = defaults.object(forKey: "accentBlue") as? Double ?? 0.96
@@ -72,6 +81,10 @@ final class AppPreferences: ObservableObject {
         keepScreenAwake = false
         keepImportsInLibrary = true
         deleteArchiveAfterExtraction = false
+        downloadConnections = 8
+        downloadCellular = false
+        downloadAutoImportLibrary = true
+        downloadNotifications = false
     }
 }
 

@@ -18,6 +18,9 @@ struct MainTabView: View {
             LibraryView()
                 .tabItem { Label("Library", systemImage: "books.vertical") }
                 .tag(MainTab.library)
+            DownloadsView()
+                .tabItem { Label("Downloads", systemImage: "arrow.down.circle") }
+                .tag(MainTab.downloads)
             FormatsView()
                 .tabItem { Label("Formats", systemImage: "square.grid.2x2") }
                 .tag(MainTab.formats)
