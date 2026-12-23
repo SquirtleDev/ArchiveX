@@ -1,0 +1,88 @@
+name: ArchiveX iOS Build (macos-26-intel fallback)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Test and Build ArchiveX IPA
+    runs-on: macos-26-intel
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Ensure app icon set
+        run: bash scripts/restore_app_icon.sh
+
+      - name: Offline source audit
+        run: bash scripts/offline_audit.sh source
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Resolve Swift packages
+        run: xcodebuild -resolvePackageDependencies -project ArchiveX.xcodeproj -scheme ArchiveX
+
+      - name: Run unit tests
+        run: |
+          DEVICE_ID="$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ { print $2; exit }')"
+          test -n "$DEVICE_ID"
+          xcodebuild test \
+            -project ArchiveX.xcodeproj \
+            -scheme ArchiveX \
+            -destination "platform=iOS Simulator,id=$DEVICE_ID" \
+            -derivedDataPath build/TestDerivedData \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Build unsigned iOS app
+        run: |
+          xcodebuild \
+            -project ArchiveX.xcodeproj \
+            -scheme ArchiveX \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Offline build audit
+        run: bash scripts/offline_audit.sh app build/DerivedData/Build/Products/Release-iphoneos/ArchiveX.app
+
+      - name: Package IPA
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/ArchiveX.app"
+          test -d "$APP_PATH"
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          cd build
+          /usr/bin/zip -qry ArchiveX-unsigned.ipa Payload
+          test -s ArchiveX-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArchiveX-unsigned-IPA
+          path: build/ArchiveX-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish IPA to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: ArchiveX — build ${{ github.run_number }}
+          body: |
+            Unsigned ArchiveX IPA. Sign/install with your own method.
+            Fully offline archive manager: ZIP-family, TAR variants, gz/xz/zst/lz4/br streams, password ZIP, 7z/RAR extraction, ZAR, Xbox XISO tools.
+          files: build/ArchiveX-unsigned.ipa
+          fail_on_unmatched_files: true
