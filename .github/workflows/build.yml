@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     name: Test and Build ArchiveX IPA
-    runs-on: xcode-27
+    runs-on: macos-26
     steps:
       - name: Check out source
         uses: actions/checkout@v4
