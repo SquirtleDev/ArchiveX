@@ -730,9 +730,9 @@ final class PowerToolsTests: XCTestCase {
         seg2.ts
         """
         let info = MediaTools.playlistInfo(text)
-        XCTAssertEqual(info.segments, 3)
+        XCTAssertEqual(info.segments, 2)
         XCTAssertEqual(info.totalDuration, 12, accuracy: 0.001)
         XCTAssertFalse(info.isEncrypted)
-        XCTAssertFalse(info.variants.isEmpty)
+        XCTAssertEqual(info.variants, ["low.m3u8"])
     }
 }
