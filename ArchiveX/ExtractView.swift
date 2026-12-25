@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ExtractView: View {
     @EnvironmentObject private var library: FileLibrary
@@ -73,6 +74,11 @@ struct AnalyzedFileCard: View {
                 Spacer()
             }
             Text(file.summary).font(.subheadline)
+            if let size = (try? file.url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
+                Text("Size: \(ByteTools.human(Int64(size)))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            SafetyScanRow(url: file.url)
             HStack {
                 CapabilityPill(title: "Extract", status: file.extraction)
                 CapabilityPill(title: "Compress", status: file.compression)
@@ -107,5 +113,46 @@ struct CapabilityPill: View {
         .font(.caption.weight(.medium))
         .padding(.horizontal, 9).padding(.vertical, 6)
         .background(status.color.opacity(0.12), in: Capsule())
+    }
+}
+
+
+/// Inline ZIP safety check on the Extract card (scan only, no extraction).
+private struct SafetyScanRow: View {
+    let url: URL
+    @State private var report: ZipSafety.Report?
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 14) {
+                Button {
+                    do { report = try ZipSafety.scan(url); failed = false }
+                    catch { failed = true; report = nil }
+                } label: { Label("Safety scan", systemImage: "exclamationmark.shield") }
+                ShareLink(item: url) { Label("Share", systemImage: "square.and.arrow.up") }
+                Button { UIPasteboard.general.string = url.lastPathComponent } label: {
+                    Label("Copy name", systemImage: "doc.on.clipboard")
+                }
+            }
+            .font(.subheadline)
+            .buttonStyle(.borderless)
+            if failed {
+                Text("Safety scan only supports ZIP-family archives.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let report {
+                Text("\(report.entries) entries · \(ByteTools.human(report.uncompressed)) uncompressed · \(String(format: "%.1f", report.ratio))× ratio")
+                    .font(.caption).foregroundStyle(.secondary)
+                if report.warnings.isEmpty {
+                    Label("No warnings.", systemImage: "checkmark.shield")
+                        .font(.caption).foregroundStyle(.green)
+                }
+                ForEach(report.warnings, id: \.self) { warning in
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            }
+        }
     }
 }

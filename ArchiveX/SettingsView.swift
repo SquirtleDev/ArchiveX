@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var preferences: AppPreferences
     @EnvironmentObject private var library: FileLibrary
+    @State private var cleanupStatus: String?
 
     var body: some View {
         NavigationStack {
@@ -120,6 +121,34 @@ struct SettingsView: View {
                     LabeledContent("Build", value: appBuild)
                     Text("Imported files are copied to the Inbox folder in ArchiveX's data folder (Files > On My iPhone > ArchiveX > Inbox).")
                         .font(.caption).foregroundStyle(.secondary)
+                }
+
+                Section("Storage & cleanup") {
+                    LabeledContent("Library", value: "\(library.libraryItems.count) files · \(ByteTools.human(library.libraryTotalBytes))")
+                    NavigationLink { StorageToolsView() } label: {
+                        Label("Storage analyzer", systemImage: "chart.pie")
+                    }
+                    NavigationLink { DuplicateToolsView() } label: {
+                        Label("Find duplicates", systemImage: "doc.on.doc")
+                    }
+                    Button {
+                        let reclaimed = LibraryStore.sweepTemporaryFiles(olderThan: 0)
+                        library.refreshLibrary()
+                        cleanupStatus = reclaimed > 0
+                            ? "Cleaned \(ByteTools.human(reclaimed)) of temporary imports. Library untouched."
+                            : "Nothing temporary to clean. Library untouched."
+                    } label: { Label("Clean temporary imports now", systemImage: "trash") }
+                    Button("Clear recent activity", role: .destructive) {
+                        library.clearRecentItems()
+                        cleanupStatus = "Recent activity cleared."
+                    }
+                    Button("Clear Library favorites", role: .destructive) {
+                        UserDefaults.standard.removeObject(forKey: "libraryFavorites")
+                        cleanupStatus = "Favorites cleared."
+                    }
+                    if let cleanupStatus {
+                        Text(cleanupStatus).font(.caption).foregroundStyle(.secondary)
+                    }
                 }
 
                 Section {

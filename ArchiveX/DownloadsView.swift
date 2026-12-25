@@ -5,12 +5,14 @@ struct DownloadsView: View {
     @EnvironmentObject private var downloads: DownloadManager
     @EnvironmentObject private var preferences: AppPreferences
     @State private var linkText = ""
+    @State private var searchText = ""
+    @State private var filter = "All"
 
     var body: some View {
         NavigationStack {
             List {
                 Section("Add download") {
-                    TextField("File, media, HLS or magnet link", text: $linkText)
+                    TextField("File, media, HLS or magnet link (one per line for bulk)", text: $linkText, axis: .vertical)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
@@ -24,7 +26,10 @@ struct DownloadsView: View {
                         }
                         Spacer()
                         Button {
-                            downloads.add(urlString: linkText)
+                            // One link, or many: every non-empty line queues.
+                            for line in linkText.split(whereSeparator: \.isNewline) {
+                                downloads.add(urlString: String(line))
+                            }
                             linkText = ""
                         } label: {
                             Label("Download", systemImage: "arrow.down.circle.fill")
@@ -36,6 +41,40 @@ struct DownloadsView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
 
+                if !downloads.items.isEmpty {
+                    Section("Queue") {
+                        let active = downloads.items.filter { $0.state == .downloading || $0.state == .probing }.count
+                        let done = downloads.items.filter { $0.state == .completed }.count
+                        let totalSpeed = downloads.speedByID.values.reduce(0, +)
+                        Text("\(downloads.items.count) item(s) · \(active) active · \(done) done" +
+                             (totalSpeed > 0 ? " · " + ByteCountFormatter.string(fromByteCount: Int64(totalSpeed), countStyle: .file) + "/s total" : ""))
+                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        Picker("Show", selection: $filter) {
+                            ForEach(["All", "Active", "Paused", "Done", "Failed"], id: \.self) { Text($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        HStack(spacing: 16) {
+                            Button("Pause all") {
+                                for item in downloads.items where item.state == .downloading || item.state == .probing {
+                                    downloads.pause(item.id)
+                                }
+                            }
+                            Button("Resume all") {
+                                for item in downloads.items where item.state == .paused || item.state == .failed {
+                                    downloads.retry(item.id)
+                                }
+                            }
+                            Button("Clear done", role: .destructive) {
+                                for item in downloads.items where item.state == .completed || item.state == .cancelled {
+                                    downloads.delete(item.id)
+                                }
+                            }
+                        }
+                        .font(.subheadline)
+                        .buttonStyle(.borderless)
+                    }
+                }
+
                 if downloads.items.isEmpty {
                     Section {
                         Label("No downloads yet.", systemImage: "tray")
@@ -43,13 +82,31 @@ struct DownloadsView: View {
                     }
                 }
 
-                ForEach(downloads.items) { item in
+                ForEach(filteredItems) { item in
                     Section {
                         row(item)
                     }
                 }
             }
+            .searchable(text: $searchText, prompt: "Search downloads")
             .navigationTitle("Downloads")
+        }
+    }
+
+    private var filteredItems: [DownloadItem] {
+        downloads.items.filter { item in
+            let matchesSearch = searchText.isEmpty ||
+                item.fileName.localizedCaseInsensitiveContains(searchText) ||
+                item.urlString.localizedCaseInsensitiveContains(searchText)
+            let matchesFilter: Bool
+            switch filter {
+            case "Active": matchesFilter = [.downloading, .probing, .assembling, .queued].contains(item.state)
+            case "Paused": matchesFilter = item.state == .paused
+            case "Done": matchesFilter = item.state == .completed
+            case "Failed": matchesFilter = item.state == .failed || item.state == .unsupported
+            default: matchesFilter = true
+            }
+            return matchesSearch && matchesFilter
         }
     }
 
@@ -96,6 +153,11 @@ struct DownloadsView: View {
                 case .queued, .unsupported:
                     Button("Delete", role: .destructive) { downloads.delete(item.id) }
                 }
+                Spacer()
+                Button { UIPasteboard.general.string = item.urlString } label: {
+                    Image(systemName: "link")
+                }
+                .accessibilityLabel("Copy link")
             }
             .font(.subheadline)
         }

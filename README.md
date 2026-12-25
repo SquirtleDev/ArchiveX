@@ -38,6 +38,29 @@ ArchiveX is a native SwiftUI iPhone app. Imported files are copied into the app'
 
 See [`Documentation/FORMAT_SUPPORT.md`](Documentation/FORMAT_SUPPORT.md) for the full requested format list and operation-by-operation status. See [`Documentation/BUILD_VALIDATION.md`](Documentation/BUILD_VALIDATION.md) for what has and has not been tested.
 
+## Power Tools (new)
+
+Home and Toolbox now open a **Power Tools** hub — all on-device, no network:
+
+- **Text tools:** stats, sort/dedupe/reverse/trim lines, JSON pretty/minify, Base64, hex, URL encode/decode, ROT13, Morse, slugify.
+- **Passwords:** secure-random generator (8–64 chars, optional symbols) + on-device strength/entropy check.
+- **QR generator:** crisp QR code from text/link, shareable as an image.
+- **Converters:** bytes ↔ human size, Unix time, UUID generator, hex color → RGB.
+- **Checksum manifest:** streaming SHA-256 manifest creation for picked files or the whole Library, plus verify-against-Library (tamper detection).
+- **Duplicate finder:** size + SHA-256 grouping over the Library with reclaimable-space total and per-file delete.
+- **Storage analyzer:** Library breakdown by category and extension, largest files.
+- **Batch rename:** prefix/suffix/find-replace/numbering with live preview; never overwrites.
+- **Secure delete:** one random overwrite pass then delete, ArchiveX copies only (best-effort on flash storage, stated in-app).
+- **ZIP safety scan:** entry count, compression ratio, path-traversal/absolute names, duplicate entries, executable payloads — scan only, nothing extracted. Also inline on the Extract card.
+- **Archive compare:** diff two ZIP entry lists (only-in-A / only-in-B / common).
+- **Torrent inspector:** full `.torrent` metadata — name, files, pieces, trackers, private flag, info hash, copyable magnet link. **Inspect only: ArchiveX does not join swarms or download torrent content; the peer engine is not integrated.** Magnet links in Downloads are likewise parsed/saved, not downloaded.
+- **Image / PDF / media:** image dimensions/format, convert to JPEG (quality + max size, aspect preserved), PDF page count/title/text extraction, merge PDFs, audio/video duration/resolution/track info.
+- **Playlist inspector:** offline M3U/HLS text inspection (segments, duration, variants, encryption flag). Encrypted HLS downloads are still refused.
+
+Library upgrades: search, seven sort orders, category filter, favorites (persisted), rename, duplicate-copy, copy-name, and shortcuts to storage/duplicates/batch-rename. Downloads upgrades: bulk add (one link per line), queue stats with total speed, Active/Paused/Done/Failed filter, search, pause-all/resume-all/clear-done, copy link. Compress gains presets (Compatible/Smallest/Fastest/Xbox), selected-file sizes with total, clear selection, and date-stamped naming. Home gains a stats row (Library/Downloads/Formats) and Power Tools entry; recent activity now persists across launches and can be cleared in Settings, alongside temporary-import cleanup and favorites reset. Settings > Storage & cleanup centralizes those actions.
+
+The duplicate `workflow.yml` CI workflow was removed (it double-built every push); the canonical `build.yml` and the macos-26-intel/15/15-intel fallbacks now stamp `CURRENT_PROJECT_VERSION` from the run number so AltStore/SideStore see real build increments.
+
 ## Downloads (Prism-style, opt-in)
 
 The Downloads tab is a Prism-style download manager: paste a file link and ArchiveX fetches it with up to 32 parallel HTTP Range connections (Settings > Downloads, default 8), split into on-disk chunks so pause/resume/retry and relaunch only re-request missing chunks. Downloads run on a background URLSession and continue while the app is backgrounded; progress shows bytes, percent, speed and ETA. Finished files are assembled with bounded RAM into Documents/Inbox and copied to the Library (setting, on by default). Direct media files (.mp4/.mp3/.m4a and similar) download as files, and unencrypted HLS (.m3u8) playlists are grabbed segment by segment into a .ts file. Video page links (YouTube etc.) and encrypted HLS are refused honestly. Magnet links are parsed and saved but the torrent peer engine is not integrated yet; .torrent files download as files. Cellular downloads and completion notifications are off by default. Only download files you have the rights to.

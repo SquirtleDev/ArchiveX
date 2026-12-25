@@ -25,6 +25,10 @@ struct FormatsView: View {
                     }
                     .pickerStyle(.menu)
                 }
+                Section {
+                    Text("\(filtered.count) of \(FormatCatalog.all.count) formats shown")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 ForEach(filtered) { item in
                     VStack(alignment: .leading, spacing: 7) {
                         HStack {

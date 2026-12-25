@@ -620,3 +620,119 @@ final class DownloadPlannerTests: XCTestCase {
         XCTAssertEqual(DownloadPlanner.sanitizeFileName("  "), "download")
     }
 }
+
+final class PowerToolsTests: XCTestCase {
+    func testTextTransforms() throws {
+        XCTAssertEqual(TextTools.sortLines("b\na\nc"), "a\nb\nc")
+        XCTAssertEqual(TextTools.dedupeLines("a\na\nb"), "a\nb")
+        XCTAssertEqual(TextTools.reverseLines("a\nb"), "b\na")
+        XCTAssertEqual(TextTools.rot13("Hello"), "Uryyb")
+        XCTAssertEqual(TextTools.rot13(TextTools.rot13("ArchiveX 123")), "ArchiveX 123")
+        XCTAssertEqual(try TextTools.base64Decode(TextTools.base64Encode("squirtle")), "squirtle")
+        XCTAssertEqual(try TextTools.hexDecode(TextTools.hexEncode("zip")), "zip")
+        XCTAssertEqual(TextTools.morseDecode(TextTools.morseEncode("SOS")), "SOS")
+        XCTAssertEqual(TextTools.slugify("My Cool File!.ZIP"), "my-cool-file-zip")
+        XCTAssertTrue(try TextTools.prettyJSON("{\"a\":1}").contains("\"a\""))
+        XCTAssertEqual(try TextTools.minifyJSON("{ \"a\" : 1 }"), "{\"a\":1}")
+        let stats = TextTools.stats("one two\nthree")
+        XCTAssertEqual(stats.words, 3)
+        XCTAssertEqual(stats.lines, 2)
+    }
+
+    func testPasswordTools() {
+        let password = PasswordTools.generate(length: 24, symbols: true)
+        XCTAssertEqual(password.count, 24)
+        XCTAssertGreaterThan(PasswordTools.strength(password).score,
+                             PasswordTools.strength("abc").score)
+    }
+
+    func testByteAndTimeTools() {
+        XCTAssertEqual(ByteTools.parseSize("1.5 GB"), 1_500_000_000)
+        XCTAssertEqual(ByteTools.parseSize("2 MiB"), 2 * 1024 * 1024)
+        XCTAssertNil(ByteTools.parseSize("banana"))
+        XCTAssertFalse(ByteTools.human(2048).isEmpty)
+        XCTAssertEqual(TimeTools.dateToUnix(Date(timeIntervalSince1970: 42)), 42)
+    }
+
+    func testChecksumManifestRoundTrip() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ArchiveXManifest-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("hello.txt")
+        try Data("hello".utf8).write(to: file)
+        let manifest = try ChecksumManifest.make(for: [file])
+        XCTAssertEqual(ChecksumManifest.parse(manifest).count, 1)
+        let results = ChecksumManifest.verify(manifest: manifest, in: dir)
+        XCTAssertEqual(results.count, 1)
+        XCTAssertTrue(results[0].ok, results[0].detail)
+        try Data("tampered".utf8).write(to: file)
+        XCTAssertFalse(ChecksumManifest.verify(manifest: manifest, in: dir)[0].ok)
+    }
+
+    func testBatchRenamePlanAndDuplicates() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ArchiveXRename-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let a = dir.appendingPathComponent("a.txt")
+        let b = dir.appendingPathComponent("b.txt")
+        let c = dir.appendingPathComponent("c.txt")
+        try Data("same".utf8).write(to: a)
+        try Data("same".utf8).write(to: b)
+        try Data("diff".utf8).write(to: c)
+        let plan = BatchRename.plan(files: [a, b], prefix: "x-", suffix: "",
+                                    find: "", replace: "", numbered: true, start: 1)
+        XCTAssertEqual(plan.map(\.newName), ["x-a-001.txt", "x-b-002.txt"])
+        let groups = DuplicateFinder.find(in: [a, b, c])
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertEqual(groups[0].files.count, 2)
+    }
+
+    func testStorageCategories() {
+        XCTAssertEqual(StorageAnalyzer.category(forExtension: "zip"), "Archives")
+        XCTAssertEqual(StorageAnalyzer.category(forExtension: "iso"), "Disc images")
+        XCTAssertEqual(StorageAnalyzer.category(forExtension: "mp4"), "Media")
+        XCTAssertEqual(StorageAnalyzer.category(forExtension: "png"), "Images")
+        XCTAssertEqual(StorageAnalyzer.category(forExtension: "ipa"), "Apps & packages")
+    }
+
+    func testArchiveCompareDiff() {
+        let diff = ArchiveCompare.diff(a: ["a", "b"], b: ["b", "c"])
+        XCTAssertEqual(diff.onlyA, ["a"])
+        XCTAssertEqual(diff.onlyB, ["c"])
+        XCTAssertEqual(diff.common, 1)
+    }
+
+    func testTorrentInspector() throws {
+        // Minimal single-file torrent: info{name, length, piece length, pieces}
+        let pieces = Data(repeating: 0xAB, count: 20)
+        var torrent = Data("d8:announce9:udp://t:14:infod6:lengthi12345e4:name8:file.bin12:piece lengthi16384e6:pieces20:".utf8)
+        torrent.append(pieces)
+        torrent.append(Data("ee".utf8))
+        let info = try TorrentInspector.parse(torrent)
+        XCTAssertEqual(info.name, "file.bin")
+        XCTAssertEqual(info.totalBytes, 12345)
+        XCTAssertEqual(info.pieceLength, 16384)
+        XCTAssertEqual(info.pieceCount, 1)
+        XCTAssertEqual(info.infoHashHex.count, 40)
+        XCTAssertTrue(TorrentInspector.magnetLink(for: info).hasPrefix("magnet:?xt=urn:btih:"))
+    }
+
+    func testPlaylistInspector() {
+        let text = """
+        #EXTM3U
+        #EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360
+        low.m3u8
+        #EXTINF:6.0,
+        seg1.ts
+        #EXTINF:6.0,
+        seg2.ts
+        """
+        let info = MediaTools.playlistInfo(text)
+        XCTAssertEqual(info.segments, 3)
+        XCTAssertEqual(info.totalDuration, 12, accuracy: 0.001)
+        XCTAssertFalse(info.isEncrypted)
+        XCTAssertFalse(info.variants.isEmpty)
+    }
+}

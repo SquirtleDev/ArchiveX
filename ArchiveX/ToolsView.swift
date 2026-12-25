@@ -5,6 +5,13 @@ struct ToolsView: View {
     var body: some View {
         NavigationStack {
             List {
+                Section("Power Tools") {
+                    NavigationLink {
+                        PowerToolsView()
+                    } label: {
+                        ToolRow(title: "Power Tools hub", subtitle: "Text, QR, passwords, duplicates, checksums, storage, torrent inspector, media and more", symbol: "bolt.fill")
+                    }
+                }
                 Section("Xbox disc tools") {
                     NavigationLink {
                         XboxDiscToolView()

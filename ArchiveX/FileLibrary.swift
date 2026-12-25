@@ -29,6 +29,7 @@ final class FileLibrary: ObservableObject {
     var libraryTotalBytes: Int64 { libraryItems.reduce(0) { $0 + $1.size } }
 
     init() {
+        recentItems = Self.loadRecentItems()
         // Reclaim stale temporary imports/temp files; Library is never swept.
         DispatchQueue.global(qos: .utility).async { LibraryStore.sweepTemporaryFiles() }
         refreshLibrary()
@@ -45,6 +46,39 @@ final class FileLibrary: ObservableObject {
         }
         source.resume()
         memoryPressureSource = source
+    }
+
+    // Recent activity persists across launches (name/action/date/path only).
+    private static let recentKey = "recentActivityV1"
+
+    private static func loadRecentItems() -> [ProcessedItem] {
+        guard let data = UserDefaults.standard.data(forKey: recentKey),
+              let rows = try? JSONDecoder().decode([[String: String]].self, from: data) else { return [] }
+        return rows.compactMap { row in
+            guard let name = row["name"], let action = row["action"],
+                  let path = row["path"], let stamp = row["date"],
+                  let seconds = Double(stamp) else { return nil }
+            return ProcessedItem(name: name, action: action,
+                                 date: Date(timeIntervalSince1970: seconds),
+                                 location: URL(fileURLWithPath: path))
+        }
+    }
+
+    func recordRecent(_ item: ProcessedItem) {
+        recentItems.insert(item, at: 0)
+        recentItems = Array(recentItems.prefix(30))
+        let rows = recentItems.map {
+            ["name": $0.name, "action": $0.action, "path": $0.location.path,
+             "date": String($0.date.timeIntervalSince1970)]
+        }
+        if let data = try? JSONEncoder().encode(rows) {
+            UserDefaults.standard.set(data, forKey: Self.recentKey)
+        }
+    }
+
+    func clearRecentItems() {
+        recentItems = []
+        UserDefaults.standard.removeObject(forKey: Self.recentKey)
     }
 
     func refreshLibrary() {
@@ -104,7 +138,7 @@ final class FileLibrary: ObservableObject {
             currentTask = nil
             switch result {
             case .success(let output):
-                recentItems.insert(.init(name: file.url.lastPathComponent, action: "Extracted \(file.detectedFormat)", date: .now, location: output), at: 0)
+                recordRecent(.init(name: file.url.lastPathComponent, action: "Extracted \(file.detectedFormat)", date: .now, location: output))
                 var message = "Extraction completed. The extracted folder is saved in ArchiveX and can be shared from Recent activity."
                 if deleteSourceAfter,
                    LibraryStore.deleteArchiveAfterVerifiedExtraction(file.url, output: output) {
@@ -142,7 +176,7 @@ final class FileLibrary: ObservableObject {
             zipProgress = nil
             switch result {
             case .success(let output):
-                recentItems.insert(.init(name: output.lastPathComponent, action: "Created \(format.rawValue)", date: .now, location: output), at: 0)
+                recordRecent(.init(name: output.lastPathComponent, action: "Created \(format.rawValue)", date: .now, location: output))
                 statusMessage = "\(format.rawValue) archive created and saved in ArchiveX. Share it from Recent activity."
                 if hapticsEnabled { UINotificationFeedbackGenerator().notificationOccurred(.success) }
             case .failure(let message):

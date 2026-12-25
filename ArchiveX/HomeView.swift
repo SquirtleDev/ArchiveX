@@ -47,6 +47,37 @@ struct HomeView: View {
                     }
 
                     NavigationLink {
+                        PowerToolsView()
+                    } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "bolt.fill").font(.system(size: 26, weight: .medium))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Power Tools").font(.headline)
+                                Text("Duplicates, checksums, QR, passwords, torrent inspector and more")
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                        }
+                        .padding(16)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .archiveGlass()
+
+                    HStack(spacing: 12) {
+                        HomeStatCard(title: "Library", value: "\(library.libraryItems.count) files",
+                                     subtitle: ByteCountFormatter.string(fromByteCount: library.libraryTotalBytes, countStyle: .file),
+                                     symbol: "books.vertical") { selection = .library }
+                        HomeStatCard(title: "Downloads", value: "Queue",
+                                     subtitle: "Background, resumable",
+                                     symbol: "arrow.down.circle") { selection = .downloads }
+                        HomeStatCard(title: "Formats", value: "\(FormatCatalog.all.count)",
+                                     subtitle: "capabilities listed",
+                                     symbol: "square.grid.2x2") { selection = .formats }
+                    }
+
+                    NavigationLink {
                         ToolsView()
                     } label: {
                         HStack(spacing: 14) {
@@ -77,7 +108,7 @@ struct HomeView: View {
                                     Image(systemName: "doc.zipper").foregroundStyle(.tint)
                                     VStack(alignment: .leading) {
                                         Text(item.name).lineLimit(1)
-                                        Text(item.action).font(.caption).foregroundStyle(.secondary)
+                                        Text("\(item.action) · \(item.date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary)
                                     }
                                     Spacer()
                                     ShareLink(item: item.location) { Image(systemName: "square.and.arrow.up") }
@@ -123,6 +154,30 @@ private struct HomeActionCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(16)
+        }
+        .buttonStyle(.plain)
+        .archiveGlass()
+    }
+}
+
+
+private struct HomeStatCard: View {
+    let title: String
+    let value: String
+    let subtitle: String
+    let symbol: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: symbol).font(.title3)
+                Text(value).font(.headline).lineLimit(1)
+                Text(title).font(.caption.bold())
+                Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
         }
         .buttonStyle(.plain)
         .archiveGlass()
