@@ -735,4 +735,26 @@ final class PowerToolsTests: XCTestCase {
         XCTAssertFalse(info.isEncrypted)
         XCTAssertEqual(info.variants, ["low.m3u8"])
     }
+
+    func testPreviewKindClassification() {
+        XCTAssertEqual(ArchivePreview.Kind(name: "a/b/photo.PNG"), .image)
+        XCTAssertEqual(ArchivePreview.Kind(name: "notes.md"), .text)
+        XCTAssertEqual(ArchivePreview.Kind(name: "doc.pdf"), .pdf)
+        XCTAssertEqual(ArchivePreview.Kind(name: "game.iso"), .other)
+    }
+
+    func testPreviewCapIsBounded() {
+        XCTAssertEqual(ArchivePreview.maxPreviewBytes, 64 * 1024 * 1024)
+    }
+
+    func testRarDetection() {
+        XCTAssertTrue(ArchivePreview.isRar(URL(fileURLWithPath: "/tmp/x.part1.rar")))
+        XCTAssertFalse(ArchivePreview.isRar(URL(fileURLWithPath: "/tmp/x.zip")))
+    }
+
+    func testSplitRarContinuationGuidance() {
+        let note = ContainerInspector.splitRarNote(
+            for: URL(fileURLWithPath: "/tmp/game.part2.rar"))
+        XCTAssertTrue(note?.contains("part 2") == true)
+    }
 }

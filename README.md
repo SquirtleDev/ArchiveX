@@ -11,14 +11,16 @@ ArchiveX is a native SwiftUI iPhone app. Imported files are copied into the app'
 - Signature-aware identification for common archive, package, disk-image and Xbox XDVDFS/XISO headers. A filename extension alone is never described as proof that a file is valid.
 - Local extraction through ZIPFoundation, LibArchive, the dedicated Xbox XDVDFS reader, the native ZAR reader, a native TAR reader/writer, and native stream codecs (gzip, XZ, Zstandard, LZ4 frame, Brotli).
 - ZIP-family containers extract like ZIP: APK, IPA, JAR/WAR/EAR, EPUB, CBZ, ODT/DOCX/XLSX/PPTX, VSIX, NuGet, wheel, XPI, KMZ, XPS and more. CRX2/CRX3 browser-extension headers are parsed and the embedded ZIP payload extracts (signatures are not verified).
-- Password-protected ZIP extraction with the Extract-tab password field: traditional ZipCrypto and WinZip AES-128/192/256 (AE-1/AE-2). Encrypted 7z/RAR archives are detected and reported; their password engines are not integrated.
+- Password-protected ZIP extraction with the Extract-tab password field: traditional ZipCrypto and WinZip AES-128/192/256 (AE-1/AE-2). RAR/RAR5 extraction runs through the vendored UnRAR engine (RARLAB freeware license, ArchiveX/UnRAR/UNRAR-LICENSE.txt): encrypted headers/data with the Extract-tab password and split/multi-volume sets starting from part 1 with all parts in the same folder. Encrypted 7z is detected and reported; its password engine is not integrated.
 - Debian `.deb` packages unpack the outer ar container and recursively extract nested `control.tar.*`/`data.tar.*` members.
 - Header inspection for WIM, SquashFS, DMG, VHDX, QCOW2, VMDK, CHD, NSP (PFS0 listing), XCI (HEAD + root HFS0 listing) and PlayStation PKG. Inspection never decrypts protected content and ArchiveX provides no keys.
-- Split RAR sets are detected with guidance to start from part 1 with all parts present.
+- Split RAR sets extract from part 1 with all parts present; opening a later part gives guidance.
+- Preview contents inside an archive (images, text, PDF) without extracting, capped at 64 MB per entry to protect memory.
+- Batch extract: queue multiple archives, sequential extraction, background completion notification, per-archive status; one failure does not stop the queue.
 - Progress reporting with a Cancel button for extraction and creation.
 - Streaming, bounded-memory engines: extraction/creation move through 256 KiB buffers (including password ZIP decryption, inflation, HMAC and CRC), so peak RAM stays flat on multi-GB archives. Critical iOS memory pressure cancels cleanly and removes partial output; stale temporary imports are swept automatically.
 - Library tab: keep files inside ArchiveX (Documents/ArchiveX/Library, visible in Files), with storage-usage total, import, share, extract and delete. Settings control whether imports are kept in the Library or temporary (removed after extraction), and an off-by-default "Delete archive after extraction" option that deletes only ArchiveX's own copy after a verified extraction — never the original in Files.
-- 7-Zip extraction and read-only RAR4/RAR5 extraction through the bundled LibArchive artifact. Encrypted, damaged, multi-volume and unsupported variants may fail.
+- 7-Zip extraction through the bundled LibArchive artifact. RAR4/RAR5 (including encrypted and split) through vendored UnRAR.
 - Xbox/Xbox 360 ISO/XISO extraction with recursive directory preservation, batch selections, ZIP-wrapped disc images, progress reporting and optional `$SystemUpdate` skipping.
 - Xbox disc inspection for partition/layout, file and directory listing, and `default.xex` Title ID, Media ID and version fields.
 - Native ZArchive (`.zar`) creation, verification and extraction. Xbox XISO images can be streamed directly into a ZAR archive.

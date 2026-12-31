@@ -14,7 +14,7 @@ enum ArchiveServiceError: LocalizedError {
         case .unsupportedFormat(let format):
             return "ArchiveX does not currently have an extraction engine for \(format)."
         case .encryptedArchive:
-            return "This archive contains encrypted entries. Enter its password in the Extract tab (ZIP ZipCrypto/AES) and try again; encrypted 7z/RAR extraction is not enabled in this build."
+            return "This archive contains encrypted entries. Enter its password in the Extract tab and try again. Passwords work for ZIP (ZipCrypto/AES) and RAR/RAR5, including split sets."
         case .invalidSelection:
             return "Select at least one file or folder."
         case .outputExists:
@@ -121,6 +121,13 @@ struct ArchiveService {
             throw ArchiveServiceError.operationFailed(note)
         }
 
+        // RAR/RAR5 through the vendored UnRAR engine: encrypted headers/data
+        // and split sets (start from part 1, parts in the same folder).
+        if ext == "rar" {
+            try RarEngine.extract(archiveURL, to: destinationURL,
+                                  password: password, progress: progress)
+            return
+        }
         // Xbox disc images first (dedicated reader), then ISO9660 via LibArchive.
         if ext == "iso" || ext == "xiso", let xboxReader = try? XDVDFSReader(url: archiveURL) {
             try xboxReader.extract(to: destinationURL)

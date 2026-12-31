@@ -20,7 +20,7 @@ struct ExtractView: View {
                             .textFieldStyle(.roundedBorder)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                        Text("Used only for password-protected ZIP entries (ZipCrypto and WinZip AES). Leave empty for unencrypted archives.")
+                        Text("Used for password-protected ZIP (ZipCrypto/AES) and RAR/RAR5, including encrypted split sets. Leave empty for unencrypted archives.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Button { showImporter = true } label: {
@@ -33,8 +33,27 @@ struct ExtractView: View {
                         ContentUnavailableView("No file selected", systemImage: "archivebox", description: Text("Import an archive to see its detected format and available operations."))
                             .padding(.top, 20)
                     } else {
+                        if library.analyzedFiles.count > 1 {
+                            Button {
+                                library.extractBatch(library.analyzedFiles, password: password,
+                                                     hapticsEnabled: preferences.hapticsEnabled)
+                            } label: {
+                                Label("Extract all \(library.analyzedFiles.count) archives",
+                                      systemImage: "square.stack.3d.up")
+                                    .frame(maxWidth: .infinity).padding()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(library.isBusy)
+                            if !library.batchStatus.isEmpty {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    ForEach(library.batchStatus, id: \.self) { line in
+                                        Text(line).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
                         ForEach(library.analyzedFiles) { file in
-                            AnalyzedFileCard(file: file) {
+                            AnalyzedFileCard(file: file, password: password) {
                                 library.extract(file, password: password, hapticsEnabled: preferences.hapticsEnabled,
                                             deleteSourceAfter: preferences.deleteArchiveAfterExtraction
                                                 || (!preferences.keepImportsInLibrary
@@ -47,7 +66,7 @@ struct ExtractView: View {
             }
             .navigationBarHidden(true)
         }
-        .archiveFileImporter(isPresented: $showImporter) { library.addImportedFiles($0) }
+        .archiveFileImporter(isPresented: $showImporter, allowsMultiple: true) { library.addImportedFiles($0) }
         .alert("ArchiveX", isPresented: Binding(
             get: { library.statusMessage != nil },
             set: { if !$0 { library.statusMessage = nil } }
@@ -60,7 +79,9 @@ struct ExtractView: View {
 struct AnalyzedFileCard: View {
     @EnvironmentObject private var preferences: AppPreferences
     let file: AnalyzedFile
+    var password: String = ""
     let extractAction: () -> Void
+    @State private var showPreview = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -88,6 +109,15 @@ struct AnalyzedFileCard: View {
                     Label(note, systemImage: "info.circle")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+            }
+            Button { showPreview = true } label: {
+                Label("Preview contents", systemImage: "eye")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .sheet(isPresented: $showPreview) {
+                ArchivePreviewView(archive: file.url,
+                                   password: password.isEmpty ? nil : password)
             }
             Button(action: extractAction) {
                 Label(file.extraction == .conditional ? "Try supported extraction" : "Extract files", systemImage: "arrow.down.doc")

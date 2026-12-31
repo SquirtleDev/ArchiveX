@@ -33,13 +33,58 @@ targets:
     type: application
     platform: iOS
     sources:
-      - ArchiveX
+      - path: ArchiveX
+        excludes:
+          - "UnRAR/arccmt.cpp"
+          - "UnRAR/blake2s_sse.cpp"
+          - "UnRAR/blake2sp.cpp"
+          - "UnRAR/cmdfilter.cpp"
+          - "UnRAR/cmdmix.cpp"
+          - "UnRAR/coder.cpp"
+          - "UnRAR/crypt1.cpp"
+          - "UnRAR/crypt2.cpp"
+          - "UnRAR/crypt3.cpp"
+          - "UnRAR/crypt5.cpp"
+          - "UnRAR/hardlinks.cpp"
+          - "UnRAR/log.cpp"
+          - "UnRAR/model.cpp"
+          - "UnRAR/recvol3.cpp"
+          - "UnRAR/recvol5.cpp"
+          - "UnRAR/suballoc.cpp"
+          - "UnRAR/threadmisc.cpp"
+          - "UnRAR/uicommon.cpp"
+          - "UnRAR/uiconsole.cpp"
+          - "UnRAR/uisilent.cpp"
+          - "UnRAR/ulinks.cpp"
+          - "UnRAR/unpack15.cpp"
+          - "UnRAR/unpack20.cpp"
+          - "UnRAR/unpack30.cpp"
+          - "UnRAR/unpack50.cpp"
+          - "UnRAR/unpack50frag.cpp"
+          - "UnRAR/unpack50mt.cpp"
+          - "UnRAR/unpackinline.cpp"
+          - "UnRAR/uowners.cpp"
+          - "UnRAR/win32acl.cpp"
+          - "UnRAR/win32lnk.cpp"
+          - "UnRAR/win32stm.cpp"
+          - "UnRAR/rar.cpp"
+          - "UnRAR/recvol.cpp"
+          - "UnRAR/rs.cpp"
+          - "UnRAR/isnt.cpp"
+          - "UnRAR/motw.cpp"
+          - "UnRAR/win32api.cpp"
+          - "UnRAR/win32lnk.cpp"
+          - "UnRAR/rarpch.cpp"
+          - "UnRAR/UNRAR-LICENSE.txt"
       - Assets.xcassets
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.archivex.ios
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: ArchiveX/ArchiveX-Bridging-Header.h
+        CLANG_CXX_LANGUAGE_STANDARD: "c++11"
+        OTHER_CPLUSPLUSFLAGS: "$(inherited) -DRARDLL -DRAR_SMP -Wno-logical-op-parentheses -Wno-switch -Wno-dangling-else"
         SWIFT_EMIT_LOC_STRINGS: YES
     dependencies:
       - package: ZIPFoundation

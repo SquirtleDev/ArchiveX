@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import UIKit
+import UserNotifications
 
 /// Outcome of a background archive operation. A plain `Result<URL, String>` does not
 /// compile because `String` does not conform to `Error`.
@@ -152,6 +153,80 @@ final class FileLibrary: ObservableObject {
             case .failure(let message):
                 statusMessage = message
                 if hapticsEnabled { UINotificationFeedbackGenerator().notificationOccurred(.error) }
+            }
+        }
+    }
+
+    /// Batch extract: queue every selected archive, extract sequentially,
+    /// keep going in the background while iOS allows, notify on completion.
+    /// One failure does not stop the queue; results are summarized.
+    @Published var batchStatus: [String] = []
+
+    func extractBatch(_ files: [AnalyzedFile], password: String? = nil,
+                      hapticsEnabled: Bool = true) {
+        let queue = files.filter { $0.extraction == .available || $0.extraction == .conditional }
+        guard !queue.isEmpty, !isBusy else {
+            if queue.isEmpty { statusMessage = "No extractable archives in the selection." }
+            return
+        }
+        isBusy = true
+        batchStatus = queue.map { "Queued: \($0.url.lastPathComponent)" }
+        progressFraction = 0
+        let trimmedPassword = password?.isEmpty == true ? nil : password
+        let handler = progressHandler()
+
+        UNUserNotificationCenter.current()
+            .requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        var backgroundTask = UIBackgroundTaskIdentifier.invalid
+        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "ArchiveX batch extract") {
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+            backgroundTask = .invalid
+        }
+
+        currentTask = Task {
+            var succeeded = 0
+            var failures: [String] = []
+            for (index, file) in queue.enumerated() {
+                if Task.isCancelled { break }
+                batchStatus[index] = "Extracting: \(file.url.lastPathComponent)"
+                progressLabel = "Batch \(index + 1)/\(queue.count): \(file.url.lastPathComponent)"
+                progressFraction = Double(index) / Double(queue.count)
+                let result = await Self.performExtract(file: file, password: trimmedPassword,
+                                                       handler: handler)
+                switch result {
+                case .success(let output):
+                    succeeded += 1
+                    batchStatus[index] = "Done: \(file.url.lastPathComponent)"
+                    recordRecent(.init(name: file.url.lastPathComponent,
+                                       action: "Batch extracted \(file.detectedFormat)",
+                                       date: .now, location: output))
+                case .failure(let message):
+                    failures.append("\(file.url.lastPathComponent): \(message)")
+                    batchStatus[index] = "Failed: \(file.url.lastPathComponent)"
+                }
+            }
+            isBusy = false
+            progressFraction = -1
+            progressLabel = ""
+            currentTask = nil
+            refreshLibrary()
+            let summary = "Batch extract finished: \(succeeded)/\(queue.count) succeeded."
+                + (failures.isEmpty ? "" : "\n" + failures.joined(separator: "\n"))
+            statusMessage = summary
+            let content = UNMutableNotificationContent()
+            content.title = "ArchiveX batch extract"
+            content.body = "\(succeeded)/\(queue.count) archives extracted."
+            content.sound = .default
+            let request = UNNotificationRequest(identifier: "archivex-batch-\(UUID().uuidString)",
+                                                content: content, trigger: nil)
+            try? await UNUserNotificationCenter.current().add(request)
+            if hapticsEnabled {
+                UINotificationFeedbackGenerator()
+                    .notificationOccurred(failures.isEmpty ? .success : .warning)
+            }
+            if backgroundTask != .invalid {
+                UIApplication.shared.endBackgroundTask(backgroundTask)
+                backgroundTask = .invalid
             }
         }
     }
